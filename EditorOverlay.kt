@@ -22,6 +22,10 @@ class EditorOverlay(
     private val inspectorBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val toolButtons = mutableMapOf<Tool, Button>()
 
+    private val panelWidth = dp(200)   // ширина PROJECT и INSPECTOR
+    private val topBarHeight = dp(56)
+    private val toolbarHeight = dp(48)
+
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
@@ -49,18 +53,41 @@ class EditorOverlay(
         topBtn("SAVE") { scene.save() }
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
-        // ---- TOOLBAR (сразу под topBar) ----
+        // ---- LEFT: PROJECT ----
+        val leftScroll = ScrollView(ctx).apply {
+            setBackgroundColor(0xAA0A0F14.toInt())
+            addView(projectList)
+        }
+        leftScroll.setOnClickListener {
+            scene.clearSelection()
+            onSceneChanged()
+            refresh()
+        }
+        addView(leftScroll, LayoutParams(panelWidth, LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP).apply {
+            topMargin = topBarHeight
+        })
+
+        // ---- RIGHT: INSPECTOR ----
+        val rightScroll = ScrollView(ctx).apply {
+            setBackgroundColor(0xAA0A0F14.toInt())
+            addView(inspectorBox)
+        }
+        addView(rightScroll, LayoutParams(panelWidth, LayoutParams.MATCH_PARENT, Gravity.END or Gravity.TOP).apply {
+            topMargin = topBarHeight
+        })
+
+        // ---- TOOLBAR (между PROJECT и INSPECTOR) ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
-            setPadding(12, 8, 12, 8)
+            setPadding(8, 4, 8, 4)
             gravity = Gravity.CENTER
         }
         fun toolBtn(t: Tool, label: String) {
             val b = Button(ctx)
             b.text = label
-            b.textSize = 12f
-            b.setPadding(18, 10, 18, 10)
+            b.textSize = 11f
+            b.setPadding(12, 6, 12, 6)
             b.setOnClickListener {
                 scene.changeTool(t)
                 refresh()
@@ -72,31 +99,10 @@ class EditorOverlay(
         toolBtn(Tool.MOVE, "MOVE")
         toolBtn(Tool.ROTATE, "ROTATE")
         toolBtn(Tool.SCALE, "SCALE")
-        addView(toolbar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(52)
-        })
-
-        // ---- LEFT: PROJECT (клик по всей области снимает выделение) ----
-        val leftScroll = ScrollView(ctx).apply {
-            setBackgroundColor(0xAA0A0F14.toInt())
-            addView(projectList)
-        }
-        leftScroll.setOnClickListener {
-            scene.clearSelection()
-            onSceneChanged()
-            refresh()
-        }
-        addView(leftScroll, LayoutParams(dp(180), LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP).apply {
-            topMargin = dp(108)
-        })
-
-        // ---- RIGHT: INSPECTOR ----
-        val rightScroll = ScrollView(ctx).apply {
-            setBackgroundColor(0xAA0A0F14.toInt())
-            addView(inspectorBox)
-        }
-        addView(rightScroll, LayoutParams(dp(200), LayoutParams.MATCH_PARENT, Gravity.END or Gravity.TOP).apply {
-            topMargin = dp(108)
+        addView(toolbar, LayoutParams(LayoutParams.MATCH_PARENT, toolbarHeight, Gravity.TOP).apply {
+            topMargin = topBarHeight
+            leftMargin = panelWidth
+            rightMargin = panelWidth
         })
 
         refresh()
