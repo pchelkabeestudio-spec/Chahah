@@ -44,7 +44,6 @@ class CameraTouchView(
                 if (e.pointerCount == 1 && isSingle) {
                     val dx = e.x - lastX
                     val dy = e.y - lastY
-                    // Камера вращается ВСЕГДА (и в HAND, и в MOVE/ROTATE/SCALE)
                     Native.cameraOrbit(-dx * 0.006f, dy * 0.006f)
                     lastX = e.x; lastY = e.y
                 } else if (e.pointerCount == 2 && isMulti) {
