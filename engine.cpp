@@ -56,13 +56,40 @@ Mat4 makeModel(const SceneObj& o) {
     return m;
 }
 
+// Проецирует мировую точку в NDC (-1..1).
+bool projectToNdc(const Mat4& vp, const Vec3& p, float& outX, float& outY) {
+    float x = vp.m[0]*p.x + vp.m[4]*p.y + vp.m[8]*p.z + vp.m[12];
+    float y = vp.m[1]*p.x + vp.m[5]*p.y + vp.m[9]*p.z + vp.m[13];
+    float w = vp.m[3]*p.x + vp.m[7]*p.y + vp.m[11]*p.z + vp.m[15];
+    if (std::fabs(w) < 1e-5f) return false;
+    outX = x / w;
+    outY = y / w;
+    return w > 0.f;
+}
+
+float dist2D(float x1, float y1, float x2, float y2) {
+    float dx = x1 - x2, dy = y1 - y2;
+    return std::sqrt(dx*dx + dy*dy);
+}
+
+// Расстояние от точки (px,py) до отрезка (ax,ay)-(bx,by) в 2D NDC
+float distToSegment2D(float px, float py, float ax, float ay, float bx, float by) {
+    float dx = bx - ax, dy = by - ay;
+    float len2 = dx*dx + dy*dy;
+    if (len2 < 1e-8f) return dist2D(px, py, ax, ay);
+    float t = ((px - ax) * dx + (py - ay) * dy) / len2;
+    t = clampf(t, 0.f, 1.f);
+    float cx = ax + dx * t, cy = ay + dy * t;
+    return dist2D(px, py, cx, cy);
+}
+
 }  // namespace
 
 Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (Cube+Gizmo drag) init");
+    logf("BlueDrift Engine (Gizmo axis raycast) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -154,14 +181,102 @@ void Engine::setGizmoMode(int mode) {
     else if (mode == 1) gizmoMode_ = GizmoMode::MOVE;
     else if (mode == 2) gizmoMode_ = GizmoMode::ROTATE;
     else if (mode == 3) gizmoMode_ = GizmoMode::SCALE;
+    logf("gizmoMode -> %d", mode);
 }
 
-void Engine::setSelected(int id) { selectedId_ = id; }
+void Engine::setSelected(int id) {
+    selectedId_ = id;
+    logf("selectedId -> %d", id);
+}
 
-void Engine::dragGizmo(float dx, float dy) {
+void Engine::touchDown(float nx, float ny) {
     std::lock_guard<std::mutex> lk(gizmoMu_);
+    activeAxis_ = -1;
+    touchStartNx_ = touchLastNx_ = nx;
+    touchStartNy_ = touchLastNy_ = ny;
+
+    if (selectedId_ < 0 || gizmoMode_ == GizmoMode::NONE) return;
+
+    // Находим выбранный объект
+    SceneObj obj;
+    bool found = false;
+    {
+        std::lock_guard<std::mutex> lk2(sceneMu_);
+        for (const auto& o : currentScene_) {
+            if (o.id == selectedId_) { obj = o; found = true; break; }
+        }
+    }
+    if (!found) return;
+
+    // Строим VP
+    float cp = std::cos(camPitch_), sp_ = std::sin(camPitch_);
+    Vec3 dir(std::sin(camYaw_) * cp, sp_, std::cos(camYaw_) * cp);
+    Vec3 eye = camTarget_ + dir * camDist_;
+    Vec3 fwd = normalize(camTarget_ - eye);
+    Vec3 up = Vec3(0.f, 1.f, 0.f);
+    float fov = 60.f * kPi / 180.f;
+    float aspect = outH_ > 0 ? static_cast<float>(outW_) / static_cast<float>(outH_) : 1.78f;
+    Mat4 proj = perspective(fov, aspect, 0.1f, 500.f);
+    Mat4 view = lookAt(eye, fwd, up);
+    Mat4 vp = mul(proj, view);
+
+    Vec3 origin(obj.px, obj.py, obj.pz);
+    float distCam = length(eye - origin);
+    float s = std::max(0.3f, distCam * 0.25f);
+
+    // Проецируем концы осей
+    float ox, oy;
+    if (!projectToNdc(vp, origin, ox, oy)) return;
+
+    float endX[3][2];
+    Vec3 axisEnd[3] = {
+        origin + Vec3(1.3f * s, 0, 0),
+        origin + Vec3(0, 1.3f * s, 0),
+        origin + Vec3(0, 0, 1.3f * s)
+    };
+    for (int i = 0; i < 3; ++i) {
+        if (!projectToNdc(vp, axisEnd[i], endX[i][0], endX[i][1])) return;
+    }
+
+    // Ищем ближайшую ось к точке касания
+    float best = 1e9f;
+    int bestAxis = -1;
+    for (int i = 0; i < 3; ++i) {
+        float d = distToSegment2D(nx, ny, ox, oy, endX[i][0], endX[i][1]);
+        // в режиме ROTATE — кольца: считаем расстояние до окружности
+        if (gizmoMode_ == GizmoMode::ROTATE) {
+            // приближённо: расстояние от точки до окружности радиуса |end - origin| в NDC
+            float r = dist2D(ox, oy, endX[i][0], endX[i][1]);
+            float dr = std::fabs(dist2D(nx, ny, ox, oy) - r);
+            d = dr;
+        }
+        if (d < best) { best = d; bestAxis = i; }
+    }
+
+    // Порог в NDC (~8% экрана)
+    float threshold = 0.08f;
+    if (best < threshold) {
+        activeAxis_ = bestAxis;
+        logf("activeAxis -> %d", activeAxis_);
+    } else {
+        logf("touchDown miss (best %.3f)", best);
+    }
+}
+
+void Engine::touchMove(float nx, float ny) {
+    std::lock_guard<std::mutex> lk(gizmoMu_);
+    float dx = nx - touchLastNx_;
+    float dy = ny - touchLastNy_;
+    touchLastNx_ = nx;
+    touchLastNy_ = ny;
+    if (activeAxis_ < 0) return;
     dragDx_ += dx;
     dragDy_ += dy;
+}
+
+void Engine::touchUp() {
+    std::lock_guard<std::mutex> lk(gizmoMu_);
+    activeAxis_ = -1;
 }
 
 void Engine::setOption(int id, float value) {
@@ -200,28 +315,32 @@ void Engine::update(double dt) {
         if (hasScene_) { currentScene_ = pendingScene_; hasScene_ = false; }
     }
 
-    // --- применяем drag к выбранному объекту ---
-    float ddx = 0.f, ddy = 0.f;
+    // Применяем drag к выбранному объекту
+    int axis;
+    float ddx, ddy;
     {
         std::lock_guard<std::mutex> lk(gizmoMu_);
+        axis = activeAxis_;
         ddx = dragDx_; ddy = dragDy_;
         dragDx_ = dragDy_ = 0.f;
     }
-    if ((ddx != 0.f || ddy != 0.f) && selectedId_ >= 0 && gizmoMode_ != GizmoMode::NONE) {
+    if (axis >= 0 && selectedId_ >= 0 && gizmoMode_ != GizmoMode::NONE) {
         std::lock_guard<std::mutex> lk(sceneMu_);
         for (auto& o : currentScene_) {
             if (o.id != selectedId_) continue;
-            float moveScale = camDist_ * 0.01f;
+            float scale = camDist_ * 0.01f;
             if (gizmoMode_ == GizmoMode::MOVE) {
-                o.px += ddx * moveScale;
-                o.py -= ddy * moveScale;
+                if (axis == 0) o.px += ddx * scale * 3.f;
+                else if (axis == 1) o.py += ddy * scale * 3.f;
+                else o.pz += ddx * scale * 3.f;
             } else if (gizmoMode_ == GizmoMode::ROTATE) {
-                o.ry += ddx * 0.05f;
-                o.rx += ddy * 0.05f;
+                if (axis == 0) o.rx += ddy * 2.f;
+                else if (axis == 1) o.ry += ddx * 2.f;
+                else o.rz += ddx * 2.f;
             } else if (gizmoMode_ == GizmoMode::SCALE) {
-                o.sx = clampf(o.sx + ddx * 0.03f, 0.1f, 10.f);
-                o.sy = clampf(o.sy + ddy * 0.03f, 0.1f, 10.f);
-                o.sz = clampf(o.sz + (ddx + ddy) * 0.02f, 0.1f, 10.f);
+                if (axis == 0) o.sx = clampf(o.sx + ddx * 2.f, 0.1f, 10.f);
+                else if (axis == 1) o.sy = clampf(o.sy + ddy * 2.f, 0.1f, 10.f);
+                else o.sz = clampf(o.sz + ddx * 2.f, 0.1f, 10.f);
             }
             break;
         }
@@ -320,8 +439,8 @@ std::string Engine::debugText() {
     char head[256];
     {
         std::lock_guard<std::mutex> lk(statsMu_);
-        std::snprintf(head, sizeof(head), "FPS %.1f  dist %.1f  yaw %.2f  pitch %.2f  sel %d  gz %d\n",
-                      fps_, camDist_, camYaw_, camPitch_, selectedId_, (int)gizmoMode_);
+        std::snprintf(head, sizeof(head), "FPS %.1f  dist %.1f  sel %d  gz %d\n",
+                      fps_, camDist_, selectedId_, (int)gizmoMode_);
     }
     return std::string(head);
 }
