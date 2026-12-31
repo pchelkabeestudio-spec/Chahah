@@ -5,7 +5,10 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 
-class CameraTouchView(ctx: Context) : View(ctx) {
+class CameraTouchView(
+    ctx: Context,
+    private val onTap: () -> Unit
+) : View(ctx) {
     private var lastX = 0f
     private var lastY = 0f
     private var lastDist = 0f
@@ -13,6 +16,10 @@ class CameraTouchView(ctx: Context) : View(ctx) {
     private var isMulti = false
 
     private val gestureDetector = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            onTap()
+            return true
+        }
         override fun onDoubleTap(e: MotionEvent): Boolean {
             Native.focusTarget(0f, 0f, 0f, 5f)
             return true
@@ -23,26 +30,21 @@ class CameraTouchView(ctx: Context) : View(ctx) {
         gestureDetector.onTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                lastX = e.x
-                lastY = e.y
-                isSingle = true
-                isMulti = false
+                lastX = e.x; lastY = e.y
+                isSingle = true; isMulti = false
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (e.pointerCount == 2) {
                     lastDist = dist(e)
-                    isSingle = false
-                    isMulti = true
+                    isSingle = false; isMulti = true
                 }
             }
             MotionEvent.ACTION_MOVE -> {
                 if (e.pointerCount == 1 && isSingle) {
                     val dx = e.x - lastX
                     val dy = e.y - lastY
-                    // Палец вправо -> объекты влево, палец вверх -> объекты вниз
                     Native.cameraOrbit(-dx * 0.006f, dy * 0.006f)
-                    lastX = e.x
-                    lastY = e.y
+                    lastX = e.x; lastY = e.y
                 } else if (e.pointerCount == 2 && isMulti) {
                     val d = dist(e)
                     if (lastDist > 0f) Native.cameraZoom(d / lastDist)
@@ -50,16 +52,13 @@ class CameraTouchView(ctx: Context) : View(ctx) {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                isSingle = false
-                isMulti = false
+                isSingle = false; isMulti = false
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 if (e.pointerCount - 1 == 1) {
-                    isMulti = false
-                    isSingle = true
+                    isMulti = false; isSingle = true
                     val idx = if (e.actionIndex == 0) 1 else 0
-                    lastX = e.getX(idx)
-                    lastY = e.getY(idx)
+                    lastX = e.getX(idx); lastY = e.getY(idx)
                 }
             }
         }
