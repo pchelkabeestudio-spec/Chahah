@@ -66,8 +66,17 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         sm.load()
         scene = sm
 
-        val pushScene = {
-            try { Native.setScene(sm.toNativeArray()) } catch (_: Throwable) {}
+        fun pushScene() {
+            try {
+                Native.setScene(sm.toNativeArray())
+                Native.setSelected(sm.selectedId)
+                Native.setGizmoMode(when (sm.tool) {
+                    Tool.HAND -> 0
+                    Tool.MOVE -> 1
+                    Tool.ROTATE -> 2
+                    Tool.SCALE -> 3
+                })
+            } catch (_: Throwable) {}
         }
         pushScene()
 
@@ -76,8 +85,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         surface.holder.addCallback(this)
         root.addView(surface, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        val cam = CameraTouchView(this) {
-            // тап по пустоте -> снять выделение
+        val cam = CameraTouchView(this, { sm.tool }) {
             sm.clearSelection()
             overlay?.refresh()
             pushScene()
@@ -126,9 +134,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         renderThread?.quitSafely()
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        Native.setSurface(holder.surface)
-    }
+    override fun surfaceCreated(holder: SurfaceHolder) { Native.setSurface(holder.surface) }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         renderHandler?.post {
