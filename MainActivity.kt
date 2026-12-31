@@ -69,13 +69,13 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         fun pushScene() {
             try {
                 Native.setScene(sm.toNativeArray())
-                Native.setSelected(sm.selectedId)
-                Native.setGizmoMode(when (sm.tool) {
+                val mode = when (sm.tool) {
                     Tool.HAND -> 0
                     Tool.MOVE -> 1
                     Tool.ROTATE -> 2
                     Tool.SCALE -> 3
-                })
+                }
+                Native.setEditorState(sm.selectedId, mode)
             } catch (_: Throwable) {}
         }
         pushScene()
