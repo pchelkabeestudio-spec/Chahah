@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Color
 import android.text.InputType
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -26,7 +25,6 @@ class EditorOverlay(
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
-        // ---- TOP BAR ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
@@ -50,7 +48,6 @@ class EditorOverlay(
 
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
-        // ---- LEFT: PROJECT ----
         val leftScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
             addView(projectList)
@@ -59,7 +56,6 @@ class EditorOverlay(
             topMargin = dp(56)
         })
 
-        // ---- RIGHT: INSPECTOR ----
         val rightScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
             addView(inspectorBox)
@@ -74,7 +70,6 @@ class EditorOverlay(
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     fun refresh() {
-        // Project list
         projectList.removeAllViews()
         val title = TextView(context).apply {
             text = "PROJECT"
@@ -100,7 +95,6 @@ class EditorOverlay(
             projectList.addView(tv)
         }
 
-        // Inspector
         inspectorBox.removeAllViews()
         val ititle = TextView(context).apply {
             text = "INSPECTOR"
@@ -121,6 +115,15 @@ class EditorOverlay(
             inspectorBox.addView(tv)
             return
         }
+
+        // NEW: кнопка FOCUS
+        val focusBtn = Button(context).apply {
+            text = "FOCUS (F)"
+            setOnClickListener {
+                Native.focusTarget(sel.px, sel.py, sel.pz, 5f)
+            }
+        }
+        inspectorBox.addView(focusBtn)
 
         addField("X", sel.px) { sel.px = it; scene.updateTransform(sel); onSceneChanged() }
         addField("Y", sel.py) { sel.py = it; scene.updateTransform(sel); onSceneChanged() }
