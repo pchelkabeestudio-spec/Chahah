@@ -20,10 +20,10 @@ public:
     void surfaceDestroyed();
     void frame(int64_t frameTimeNs);
 
-    // Камера-орбита вокруг начала координат
     void cameraOrbit(float dx, float dy);
     void cameraZoom(float scale);
-    void pick(float x, float y); // тап по экрану (нормализованные координаты)
+    void pick(float x, float y);
+    void focusTarget(float x, float y, float z, float dist); // NEW: F-фокус
 
     void setOption(int id, float value);
     std::string debugText();
@@ -52,11 +52,14 @@ private:
     std::atomic<float> optRes_{0.75f};
     std::atomic<int> optTod_{0};
 
-    // Камера-орбита
     float camYaw_ = 0.0f;
     float camPitch_ = 0.25f;
     float camDist_ = 8.0f;
     Vec3 camTarget_ = Vec3(0.f, 0.f, 0.f);
+    Vec3 targetGoal_ = Vec3(0.f, 0.f, 0.f);
+    float distGoal_ = 8.0f;
+    bool focusing_ = false;
+
     std::mutex camMu_;
     float pendingOrbitDx_ = 0.f, pendingOrbitDy_ = 0.f, pendingZoom_ = 1.f;
     bool hasZoom_ = false;
