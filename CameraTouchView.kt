@@ -15,8 +15,6 @@ class CameraTouchView(
     private var lastDist = 0f
     private var isSingle = false
     private var isMulti = false
-    private var downNx = 0f
-    private var downNy = 0f
     private var moved = false
 
     private val gestureDetector = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
@@ -38,10 +36,9 @@ class CameraTouchView(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lastX = e.x; lastY = e.y
-                downNx = nx(e.x); downNy = ny(e.y)
                 moved = false
                 isSingle = true; isMulti = false
-                Native.touchDown(downNx, downNy)
+                if (toolProvider() != Tool.HAND) Native.touchDown(nx(e.x), ny(e.y))
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (e.pointerCount == 2) {
@@ -55,11 +52,10 @@ class CameraTouchView(
                     val dx = e.x - lastX
                     val dy = e.y - lastY
                     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true
-                    if (toolProvider() == Tool.HAND) {
-                        Native.cameraOrbit(-dx * 0.006f, dy * 0.006f)
-                    } else {
-                        Native.touchMove(nx(e.x), ny(e.y))
-                    }
+                    // Камера вращается ВСЕГДА, независимо от инструмента
+                    Native.cameraOrbit(-dx * 0.006f, dy * 0.006f)
+                    // А если инструмент не HAND — также сообщаем гизо
+                    if (toolProvider() != Tool.HAND) Native.touchMove(nx(e.x), ny(e.y))
                     lastX = e.x; lastY = e.y
                 } else if (e.pointerCount == 2 && isMulti) {
                     val d = dist(e)
@@ -68,7 +64,7 @@ class CameraTouchView(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (isSingle) Native.touchUp()
+                if (toolProvider() != Tool.HAND) Native.touchUp()
                 isSingle = false; isMulti = false
             }
             MotionEvent.ACTION_POINTER_UP -> {
