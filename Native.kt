@@ -17,6 +17,10 @@ object Native {
     external fun setScene(floats: FloatArray)
     external fun setEditorState(selectedId: Int, mode: Int)
 
+    external fun touchDown(nx: Float, ny: Float)
+    external fun touchMove(nx: Float, ny: Float)
+    external fun touchUp()
+
     external fun setOption(id: Int, value: Float)
     external fun getDebugText(): String
     external fun getReport(): String
