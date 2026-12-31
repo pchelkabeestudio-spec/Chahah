@@ -28,6 +28,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     @Volatile private var surfaceReady = false
     private var nativeOk = false
     private var scene: SceneManager? = null
+    private var overlay: EditorOverlay? = null
 
     private val frameCb = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -75,12 +76,17 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         surface.holder.addCallback(this)
         root.addView(surface, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        root.addView(CameraTouchView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        val overlay = EditorOverlay(this, sm) {
+        val cam = CameraTouchView(this) {
+            // тап по пустоте -> снять выделение
+            sm.clearSelection()
+            overlay?.refresh()
             pushScene()
         }
-        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(cam, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val ov = EditorOverlay(this, sm) { pushScene() }
+        overlay = ov
+        root.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         setContentView(root)
     }
