@@ -2,6 +2,7 @@
 #include <jni.h>
 
 #include <string>
+#include <vector>
 
 #include "dlog.h"
 #include "engine.h"
@@ -53,6 +54,24 @@ JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_pick(JNIEnv*, jobject, jfl
 
 JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_focusTarget(JNIEnv*, jobject, jfloat x, jfloat y, jfloat z, jfloat dist) {
     bd::engine().focusTarget(x, y, z, dist);
+}
+
+JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setScene(JNIEnv* env, jobject, jfloatArray arr) {
+    jsize n = env->GetArrayLength(arr);
+    std::vector<jfloat> buf(n);
+    env->GetFloatArrayRegion(arr, 0, n, buf.data());
+    // формат: id, px, py, pz, rx, ry, rz, sx, sy, sz, visible (11 float на объект)
+    std::vector<bd::SceneObj> objs;
+    for (jsize i = 0; i + 10 < n; i += 11) {
+        bd::SceneObj o;
+        o.id = static_cast<int>(buf[i]);
+        o.px = buf[i + 1]; o.py = buf[i + 2]; o.pz = buf[i + 3];
+        o.rx = buf[i + 4]; o.ry = buf[i + 5]; o.rz = buf[i + 6];
+        o.sx = buf[i + 7]; o.sy = buf[i + 8]; o.sz = buf[i + 9];
+        o.visible = buf[i + 10] > 0.5f ? 1 : 0;
+        objs.push_back(o);
+    }
+    bd::engine().setScene(objs);
 }
 
 JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setOption(JNIEnv*, jobject, jint id, jfloat value) {
