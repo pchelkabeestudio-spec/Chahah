@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 #include "dlog.h"
 
@@ -18,6 +19,13 @@ double nowMs() {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+Mat4 identityMat() {
+    Mat4 m{};
+    for (int i = 0; i < 16; ++i) m.m[i] = 0.f;
+    m.m[0] = m.m[5] = m.m[10] = m.m[15] = 1.f;
+    return m;
+}
+
 void computeSky(float tod, SceneParams& sp) {
     float ang = (tod - 0.25f) * 2.0f * kPi;
     float elev = std::sin(ang);
@@ -28,35 +36,32 @@ void computeSky(float tod, SceneParams& sp) {
     sp.ambCol = lerp3(Vec3(0.05f, 0.07f, 0.12f), Vec3(0.35f, 0.50f, 0.75f), dayF);
     sp.skyZen = lerp3(Vec3(0.02f, 0.04f, 0.10f), Vec3(0.22f, 0.48f, 0.95f), dayF);
     Vec3 hor = lerp3(Vec3(0.05f, 0.08f, 0.14f), Vec3(0.75f, 0.88f, 1.0f), dayF);
-    float sunset = (1.f - smoothstepf(0.05f, 0.35f, elev)) * dayF;
-    sp.skyHor = lerp3(hor, Vec3(1.1f, 0.55f, 0.30f), sunset * 0.6f);
+    sp.skyHor = hor;
     sp.exposure = 1.0f;
 }
 
 Mat4 makeModel(const SceneObj& o) {
-    Mat4 m = identity();
-    // scale
-    m.m[0] *= o.sx; m.m[1] *= o.sx; m.m[2] *= o.sx; m.m[3] *= o.sx;
-    m.m[4] *= o.sy; m.m[5] *= o.sy; m.m[6] *= o.sy; m.m[7] *= o.sy;
-    m.m[8] *= o.sz; m.m[9] *= o.sz; m.m[10] *= o.sz; m.m[11] *= o.sz;
-    // rotation Y
+    Mat4 sc = identityMat();
+    sc.m[0] = o.sx; sc.m[5] = o.sy; sc.m[10] = o.sz;
+
+    Mat4 ry = identityMat();
     float cy = std::cos(o.ry), sy = std::sin(o.ry);
-    Mat4 ry = identity();
     ry.m[0] = cy; ry.m[2] = -sy; ry.m[8] = sy; ry.m[10] = cy;
-    // rotation X
+
+    Mat4 rx = identityMat();
     float cx = std::cos(o.rx), sx = std::sin(o.rx);
-    Mat4 rx = identity();
     rx.m[5] = cx; rx.m[6] = sx; rx.m[9] = -sx; rx.m[10] = cx;
-    // rotation Z
+
+    Mat4 rz = identityMat();
     float cz = std::cos(o.rz), sz = std::sin(o.rz);
-    Mat4 rz = identity();
     rz.m[0] = cz; rz.m[1] = sz; rz.m[4] = -sz; rz.m[5] = cz;
+
     Mat4 r = mul(rz, mul(rx, ry));
-    Mat4 sm = mul(r, m);
-    sm.m[12] = o.px;
-    sm.m[13] = o.py;
-    sm.m[14] = o.pz;
-    return sm;
+    Mat4 m = mul(r, sc);
+    m.m[12] = o.px;
+    m.m[13] = o.py;
+    m.m[14] = o.pz;
+    return m;
 }
 
 }  // namespace
