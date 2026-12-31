@@ -20,10 +20,12 @@ class EditorOverlay(
 
     private val projectList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val inspectorBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    private val toolButtons = mutableMapOf<Tool, Button>()
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
+        // ---- TOP BAR ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
@@ -47,10 +49,10 @@ class EditorOverlay(
         topBtn("SAVE") { scene.save() }
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
+        // ---- LEFT: PROJECT ----
         val leftScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
             addView(projectList)
-            // клик по пустому месту в Project снимает выделение
             setOnClickListener {
                 scene.clearSelection()
                 onSceneChanged()
@@ -61,12 +63,40 @@ class EditorOverlay(
             topMargin = dp(56)
         })
 
+        // ---- RIGHT: INSPECTOR ----
         val rightScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
             addView(inspectorBox)
         }
         addView(rightScroll, LayoutParams(dp(200), LayoutParams.MATCH_PARENT, Gravity.END or Gravity.TOP).apply {
             topMargin = dp(56)
+        })
+
+        // ---- BOTTOM: TOOLBAR ----
+        val toolbar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(0xCC101820.toInt())
+            setPadding(12, 8, 12, 8)
+            gravity = Gravity.CENTER
+        }
+        fun toolBtn(t: Tool, label: String) {
+            val b = Button(ctx)
+            b.text = label
+            b.textSize = 12f
+            b.setPadding(18, 10, 18, 10)
+            b.setOnClickListener {
+                scene.setTool(t)
+                refresh()
+            }
+            toolButtons[t] = b
+            toolbar.addView(b)
+        }
+        toolBtn(Tool.HAND, "HAND")
+        toolBtn(Tool.MOVE, "MOVE")
+        toolBtn(Tool.ROTATE, "ROTATE")
+        toolBtn(Tool.SCALE, "SCALE")
+        addView(toolbar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(16)
         })
 
         refresh()
@@ -82,6 +112,11 @@ class EditorOverlay(
             textSize = 12f
             setPadding(12, 10, 12, 10)
             setBackgroundColor(0xFF1A2630.toInt())
+            setOnClickListener {
+                scene.clearSelection()
+                onSceneChanged()
+                refresh()
+            }
         }
         projectList.addView(title)
 
@@ -119,34 +154,39 @@ class EditorOverlay(
                 setPadding(12, 12, 12, 12)
             }
             inspectorBox.addView(tv)
-            return
-        }
-
-        val focusBtn = Button(context).apply {
-            text = "FOCUS (F)"
-            setOnClickListener { Native.focusTarget(sel.px, sel.py, sel.pz, 4f) }
-        }
-        inspectorBox.addView(focusBtn)
-
-        addField("X", sel.px) { sel.px = it; scene.updateTransform(sel); onSceneChanged() }
-        addField("Y", sel.py) { sel.py = it; scene.updateTransform(sel); onSceneChanged() }
-        addField("Z", sel.pz) { sel.pz = it; scene.updateTransform(sel); onSceneChanged() }
-        addField("Rot X", sel.rx) { sel.rx = it; scene.updateTransform(sel); onSceneChanged() }
-        addField("Rot Y", sel.ry) { sel.ry = it; scene.updateTransform(sel); onSceneChanged() }
-        addField("Rot Z", sel.rz) { sel.rz = it; scene.updateTransform(sel); onSceneChanged() }
-        addField("Scale X", sel.sx) { sel.sx = it; scene.updateTransform(sel); onSceneChanged() }
-        addField("Scale Y", sel.sy) { sel.sy = it; scene.updateTransform(sel); onSceneChanged() }
-        addField("Scale Z", sel.sz) { sel.sz = it; scene.updateTransform(sel); onSceneChanged() }
-
-        val del = Button(context).apply {
-            text = "УДАЛИТЬ"
-            setOnClickListener {
-                scene.removeObject(sel.id)
-                onSceneChanged()
-                refresh()
+        } else {
+            val focusBtn = Button(context).apply {
+                text = "FOCUS (F)"
+                setOnClickListener { Native.focusTarget(sel.px, sel.py, sel.pz, 4f) }
             }
+            inspectorBox.addView(focusBtn)
+
+            addField("X", sel.px) { sel.px = it; scene.updateTransform(sel); onSceneChanged() }
+            addField("Y", sel.py) { sel.py = it; scene.updateTransform(sel); onSceneChanged() }
+            addField("Z", sel.pz) { sel.pz = it; scene.updateTransform(sel); onSceneChanged() }
+            addField("Rot X", sel.rx) { sel.rx = it; scene.updateTransform(sel); onSceneChanged() }
+            addField("Rot Y", sel.ry) { sel.ry = it; scene.updateTransform(sel); onSceneChanged() }
+            addField("Rot Z", sel.rz) { sel.rz = it; scene.updateTransform(sel); onSceneChanged() }
+            addField("Scale X", sel.sx) { sel.sx = it; scene.updateTransform(sel); onSceneChanged() }
+            addField("Scale Y", sel.sy) { sel.sy = it; scene.updateTransform(sel); onSceneChanged() }
+            addField("Scale Z", sel.sz) { sel.sz = it; scene.updateTransform(sel); onSceneChanged() }
+
+            val del = Button(context).apply {
+                text = "УДАЛИТЬ"
+                setOnClickListener {
+                    scene.removeObject(sel.id)
+                    onSceneChanged()
+                    refresh()
+                }
+            }
+            inspectorBox.addView(del)
         }
-        inspectorBox.addView(del)
+
+        // Подсветка выбранного инструмента
+        for ((t, b) in toolButtons) {
+            b.setBackgroundColor(if (scene.tool == t) 0xFF2E6A3F.toInt() else 0xFF15202A.toInt())
+            b.setTextColor(Color.WHITE)
+        }
     }
 
     private fun addField(label: String, value: Float, onChange: (Float) -> Unit) {
