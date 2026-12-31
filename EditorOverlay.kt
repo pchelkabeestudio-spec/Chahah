@@ -38,7 +38,12 @@ class EditorOverlay(
             b.setOnClickListener { action(); refresh() }
             topBar.addView(b)
         }
-        topBtn("+ CUBE") { scene.addObject("Cube", "cube", 0f, 0f, 0f); onSceneChanged() }
+        topBtn("+ CUBE") {
+            // смещаем каждый новый куб по X, чтобы они не слипались в (0,0,0)
+            val x = scene.objects.size * 1.5f
+            scene.addObject("Cube", "cube", x, 0f, 0f)
+            onSceneChanged()
+        }
         topBtn("UNDO") { scene.undo(); onSceneChanged() }
         topBtn("REDO") { scene.redo(); onSceneChanged() }
         topBtn("SAVE") { scene.save() }
