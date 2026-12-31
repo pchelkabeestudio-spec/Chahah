@@ -18,12 +18,22 @@ struct CubeDraw {
     Mat4 model;
 };
 
+enum class GizmoMode { NONE, MOVE, ROTATE, SCALE };
+
+struct GizmoState {
+    GizmoMode mode = GizmoMode::NONE;
+    Vec3 origin;
+    Vec3 camPos;
+    float scale = 1.0f;
+    int activeAxis = -1; // 0=X,1=Y,2=Z
+};
+
 class Renderer {
 public:
     bool init(int outW, int outH);
     void shutdown();
     bool resize(int outW, int outH);
-    void render(const SceneParams& sp, const std::vector<CubeDraw>& cubes, float resScale);
+    void render(const SceneParams& sp, const std::vector<CubeDraw>& cubes, const GizmoState& gz, float resScale);
     int sceneW() const { return sceneW_; }
     int sceneH() const { return sceneH_; }
     int drawCalls() const { return drawCalls_; }
@@ -33,9 +43,12 @@ private:
     bool createTargets(int w, int h);
     void destroyTargets();
     bool createCubeMesh();
+    bool createGizmoMesh();
+    void drawGizmo(const GizmoState& gz, const SceneParams& sp);
 
-    GLuint skyProg_ = 0, cubeProg_ = 0;
+    GLuint skyProg_ = 0, cubeProg_ = 0, gizmoProg_ = 0;
     GLuint cubeVao_ = 0, cubeVbo_ = 0, cubeIbo_ = 0;
+    GLuint gizmoVao_ = 0, gizmoVbo_ = 0;
     GLuint emptyVao_ = 0;
     GLuint sceneTex_ = 0, sceneFbo_ = 0, sceneDepth_ = 0;
     int outW_ = 0, outH_ = 0, sceneW_ = 0, sceneH_ = 0, bloomW_ = 0, bloomH_ = 0;
