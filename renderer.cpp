@@ -206,36 +206,89 @@ void addBar(std::vector<float>& v,
     push(x1+ox[0], y1+oy[0], z1+oz[0]); push(x1+ox[2], y1+oy[2], z1+oz[2]); push(x1+ox[3], y1+oy[3], z1+oz[3]);
 }
 
+// Конус: вершина в (tx,ty,tz), основание — окружность радиуса baseR в плоскости, перпендикулярной (tx-x0,...)
+void addCone(std::vector<float>& v,
+             float bx, float by, float bz,
+             float tx, float ty, float tz,
+             float baseR, float r, float g, float b) {
+    float dx = tx - bx, dy = ty - by, dz = tz - bz;
+    float len = std::sqrt(dx*dx + dy*dy + dz*dz);
+    if (len < 1e-5f) return;
+    float ux = dx/len, uy = dy/len, uz = dz/len;
+
+    float rx, ry, rz;
+    if (std::fabs(ux) > 0.9f) { rx = 0; ry = 1; rz = 0; }
+    else { rx = 1; ry = 0; rz = 0; }
+    float vx = uy*rz - uz*ry;
+    float vy = uz*rx - ux*rz;
+    float vz = ux*ry - uy*rx;
+    float vl = std::sqrt(vx*vx + vy*vy + vz*vz);
+    if (vl < 1e-5f) return;
+    vx /= vl; vy /= vl; vz /= vl;
+    float wx = uy*vz - uz*vy;
+    float wy = uz*vx - ux*vz;
+    float wz = ux*vy - uy*vx;
+
+    const int segs = 16;
+    auto push = [&](float x, float y, float z) {
+        v.push_back(x); v.push_back(y); v.push_back(z);
+        v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
+    };
+    for (int i = 0; i < segs; ++i) {
+        float a0 = 6.28318530718f * i / segs;
+        float a1 = 6.28318530718f * (i + 1) / segs;
+        float c0 = std::cos(a0), s0 = std::sin(a0);
+        float c1 = std::cos(a1), s1 = std::sin(a1);
+        float p0x = bx + (vx*c0 + wx*s0) * baseR;
+        float p0y = by + (vy*c0 + wy*s0) * baseR;
+        float p0z = bz + (vz*c0 + wz*s0) * baseR;
+        float p1x = bx + (vx*c1 + wx*s1) * baseR;
+        float p1y = by + (vy*c1 + wy*s1) * baseR;
+        float p1z = bz + (vz*c1 + wz*s1) * baseR;
+        push(p0x, p0y, p0z);
+        push(p1x, p1y, p1z);
+        push(tx, ty, tz);
+    }
+    // основание (диск из треугольников)
+    for (int i = 0; i < segs; ++i) {
+        float a0 = 6.28318530718f * i / segs;
+        float a1 = 6.28318530718f * (i + 1) / segs;
+        float c0 = std::cos(a0), s0 = std::sin(a0);
+        float c1 = std::cos(a1), s1 = std::sin(a1);
+        float p0x = bx + (vx*c0 + wx*s0) * baseR;
+        float p0y = by + (vy*c0 + wy*s0) * baseR;
+        float p0z = bz + (vz*c0 + wz*s0) * baseR;
+        float p1x = bx + (vx*c1 + wx*s1) * baseR;
+        float p1y = by + (vy*c1 + wy*s1) * baseR;
+        float p1z = bz + (vz*c1 + wz*s1) * baseR;
+        push(bx, by, bz);
+        push(p0x, p0y, p0z);
+        push(p1x, p1y, p1z);
+    }
+}
+
 void addCube(std::vector<float>& v, float cx, float cy, float cz, float s, float r, float g, float b) {
     float h = s * 0.5f;
-    // 6 граней, 2 треугольника каждая
     auto tri = [&](float x1,float y1,float z1, float x2,float y2,float z2, float x3,float y3,float z3) {
         v.push_back(x1); v.push_back(y1); v.push_back(z1); v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
         v.push_back(x2); v.push_back(y2); v.push_back(z2); v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
         v.push_back(x3); v.push_back(y3); v.push_back(z3); v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
     };
-    // +X
     tri(cx+h,cy-h,cz-h, cx+h,cy+h,cz-h, cx+h,cy+h,cz+h);
     tri(cx+h,cy-h,cz-h, cx+h,cy+h,cz+h, cx+h,cy-h,cz+h);
-    // -X
     tri(cx-h,cy-h,cz+h, cx-h,cy+h,cz+h, cx-h,cy+h,cz-h);
     tri(cx-h,cy-h,cz+h, cx-h,cy+h,cz-h, cx-h,cy-h,cz-h);
-    // +Y
     tri(cx-h,cy+h,cz-h, cx-h,cy+h,cz+h, cx+h,cy+h,cz+h);
     tri(cx-h,cy+h,cz-h, cx+h,cy+h,cz+h, cx+h,cy+h,cz-h);
-    // -Y
     tri(cx-h,cy-h,cz+h, cx-h,cy-h,cz-h, cx+h,cy-h,cz-h);
     tri(cx-h,cy-h,cz+h, cx+h,cy-h,cz-h, cx+h,cy-h,cz+h);
-    // +Z
     tri(cx-h,cy-h,cz+h, cx+h,cy-h,cz+h, cx+h,cy+h,cz+h);
     tri(cx-h,cy-h,cz+h, cx+h,cy+h,cz+h, cx-h,cy+h,cz+h);
-    // -Z
     tri(cx+h,cy-h,cz-h, cx-h,cy-h,cz-h, cx-h,cy+h,cz-h);
     tri(cx+h,cy-h,cz-h, cx-h,cy+h,cz-h, cx+h,cy+h,cz-h);
 }
 
 void addRing(std::vector<float>& v, float radius, int segs, int axis, float r, float g, float b, float thick) {
-    // axis: 0 = YZ-плоскость (X-кольцо), 1 = XZ (Y-кольцо), 2 = XY (Z-кольцо)
     const float twoPi = 6.28318530718f;
     float prevX = 0, prevY = 0, prevZ = 0;
     for (int i = 0; i <= segs; ++i) {
@@ -259,14 +312,12 @@ bool Renderer::init(int outW, int outH) {
     cubeProg_ = linkProgram(kCubeVS, kCubeFS);
     gizmoProg_ = linkProgram(kGizmoVS, kGizmoFS);
     if (!skyProg_ || !cubeProg_ || !gizmoProg_) return false;
-
     if (!createCubeMesh()) return false;
     if (!createGizmoMesh()) return false;
     if (!createTargets(outW, outH)) return false;
-
     glGenVertexArrays(1, &emptyVao_);
     ready_ = true;
-    logf("Renderer ready: sky + cube + gizmo (move/rotate/scale)");
+    logf("Renderer ready: sky + cube + gizmo (arrows/rings/cubes)");
     return true;
 }
 
@@ -300,38 +351,35 @@ bool Renderer::createCubeMesh() {
     return true;
 }
 
-// Теперь createGizmoMesh создаёт всё сразу: MOVE-стрелки, ROTATE-кольца, SCALE-кубики.
-// drawGizmo выбирает нужную часть по счётчикам: moveStart.., rotateStart.., scaleStart..
 bool Renderer::createGizmoMesh() {
     std::vector<float> v;
     const float thick = 0.06f;
 
-    // ---- MOVE: оси + стрелки ----
+    // MOVE: оси + конусы-стрелки
     gizmoMoveStart_ = 0;
-    addBar(v, 0,0,0, 1.2f,0,0, 1.0f,0.1f,0.1f, thick);
-    addBar(v, 0,0,0, 0,1.2f,0, 0.1f,1.0f,0.1f, thick);
-    addBar(v, 0,0,0, 0,0,1.2f, 0.1f,0.2f,1.0f, thick);
-    // стрелки-конусы (утолщённые концы)
-    addBar(v, 1.0f,0,0, 1.25f,0,0, 1.0f,0.1f,0.1f, thick*3.f);
-    addBar(v, 0,1.0f,0, 0,1.25f,0, 0.1f,1.0f,0.1f, thick*3.f);
-    addBar(v, 0,0,1.0f, 0,0,1.25f, 0.1f,0.2f,1.0f, thick*3.f);
+    addBar(v, 0,0,0, 1.0f,0,0, 1.0f,0.1f,0.1f, thick);
+    addBar(v, 0,0,0, 0,1.0f,0, 0.1f,1.0f,0.1f, thick);
+    addBar(v, 0,0,0, 0,0,1.0f, 0.1f,0.2f,1.0f, thick);
+    addCone(v, 1.0f,0,0, 1.3f,0,0, 0.12f, 1.0f,0.1f,0.1f);
+    addCone(v, 0,1.0f,0, 0,1.3f,0, 0.12f, 0.1f,1.0f,0.1f);
+    addCone(v, 0,0,1.0f, 0,0,1.3f, 0.12f, 0.1f,0.2f,1.0f);
     gizmoMoveCount_ = static_cast<int>(v.size() / 7);
 
-    // ---- ROTATE: три кольца ----
+    // ROTATE: 3 кольца
     gizmoRotateStart_ = gizmoMoveCount_;
-    addRing(v, 1.0f, 48, 0, 1.0f,0.1f,0.1f, thick*0.7f);  // X-кольцо
-    addRing(v, 1.0f, 48, 1, 0.1f,1.0f,0.1f, thick*0.7f);  // Y-кольцо
-    addRing(v, 1.0f, 48, 2, 0.1f,0.2f,1.0f, thick*0.7f);  // Z-кольцо
+    addRing(v, 1.0f, 48, 0, 1.0f,0.1f,0.1f, thick*0.7f);
+    addRing(v, 1.0f, 48, 1, 0.1f,1.0f,0.1f, thick*0.7f);
+    addRing(v, 1.0f, 48, 2, 0.1f,0.2f,1.0f, thick*0.7f);
     gizmoRotateCount_ = static_cast<int>(v.size() / 7) - gizmoRotateStart_;
 
-    // ---- SCALE: оси + кубики ----
+    // SCALE: оси + кубики
     gizmoScaleStart_ = gizmoRotateStart_ + gizmoRotateCount_;
-    addBar(v, 0,0,0, 1.2f,0,0, 1.0f,0.1f,0.1f, thick);
-    addBar(v, 0,0,0, 0,1.2f,0, 0.1f,1.0f,0.1f, thick);
-    addBar(v, 0,0,0, 0,0,1.2f, 0.1f,0.2f,1.0f, thick);
-    addCube(v, 1.25f,0,0, 0.25f, 1.0f,0.1f,0.1f);
-    addCube(v, 0,1.25f,0, 0.25f, 0.1f,1.0f,0.1f);
-    addCube(v, 0,0,1.25f, 0.25f, 0.1f,0.2f,1.0f);
+    addBar(v, 0,0,0, 1.0f,0,0, 1.0f,0.1f,0.1f, thick);
+    addBar(v, 0,0,0, 0,1.0f,0, 0.1f,1.0f,0.1f, thick);
+    addBar(v, 0,0,0, 0,0,1.0f, 0.1f,0.2f,1.0f, thick);
+    addCube(v, 1.1f,0,0, 0.22f, 1.0f,0.1f,0.1f);
+    addCube(v, 0,1.1f,0, 0.22f, 0.1f,1.0f,0.1f);
+    addCube(v, 0,0,1.1f, 0.22f, 0.1f,0.2f,1.0f);
     gizmoScaleCount_ = static_cast<int>(v.size() / 7) - gizmoScaleStart_;
 
     gizmoTotalCount_ = static_cast<int>(v.size() / 7);
