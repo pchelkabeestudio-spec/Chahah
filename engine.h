@@ -36,7 +36,10 @@ public:
     void setScene(const std::vector<SceneObj>& objs);
     void setGizmoMode(int mode);
     void setSelected(int id);
-    void dragGizmo(float dx, float dy);
+
+    void touchDown(float nx, float ny);
+    void touchMove(float nx, float ny);
+    void touchUp();
 
     void setOption(int id, float value);
     std::string debugText();
@@ -83,8 +86,12 @@ private:
 
     int selectedId_ = -1;
     GizmoMode gizmoMode_ = GizmoMode::NONE;
-    int activeAxis_ = -1;
+
+    // Gizmo touch state
     std::mutex gizmoMu_;
+    int activeAxis_ = -1;          // 0=X,1=Y,2=Z, -1=none
+    float touchStartNx_ = 0.f, touchStartNy_ = 0.f;
+    float touchLastNx_ = 0.f, touchLastNy_ = 0.f;
     float dragDx_ = 0.f, dragDy_ = 0.f;
 
     int64_t lastRenderNs_ = 0;
