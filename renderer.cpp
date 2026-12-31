@@ -131,20 +131,44 @@ void main() {
 }
 )GLSL";
 
+// ---- GIZMO ----
+const char* kGizmoVS = R"GLSL(#version 300 es
+precision highp float;
+uniform mat4 uVP;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec4 aColor;
+out vec4 vColor;
+void main() {
+    vColor = aColor;
+    gl_Position = uVP * vec4(aPos, 1.0);
+}
+)GLSL";
+
+const char* kGizmoFS = R"GLSL(#version 300 es
+precision highp float;
+in vec4 vColor;
+out vec4 fragColor;
+void main() {
+    fragColor = vColor;
+}
+)GLSL";
+
 }  // namespace
 
 bool Renderer::init(int outW, int outH) {
     ready_ = false;
     skyProg_ = linkProgram(kSkyVS, kSkyFS);
     cubeProg_ = linkProgram(kCubeVS, kCubeFS);
-    if (!skyProg_ || !cubeProg_) return false;
+    gizmoProg_ = linkProgram(kGizmoVS, kGizmoFS);
+    if (!skyProg_ || !cubeProg_ || !gizmoProg_) return false;
 
     if (!createCubeMesh()) return false;
+    if (!createGizmoMesh()) return false;
     if (!createTargets(outW, outH)) return false;
 
     glGenVertexArrays(1, &emptyVao_);
     ready_ = true;
-    logf("Renderer ready: sky + cube");
+    logf("Renderer ready: sky + cube + gizmo");
     return true;
 }
 
@@ -174,6 +198,54 @@ bool Renderer::createCubeMesh() {
     glGenBuffers(1, &cubeIbo_);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, cubeIbo_);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(idx), idx, GL_STATIC_DRAW);
+    glBindVertexArray(0);
+    return true;
+}
+
+// Gizmo: 3 оси (линии) + наконечники (треугольники) + кольца (для вращения).
+// Каждая вершина: x,y,z, r,g,b,a. Собираем сразу в мировые координаты в drawGizmo (путём копирования).
+// Поэтому здесь храним только "единичное" гизмо в локальных координатах, а в drawGizmo умножаем на матрицу.
+bool Renderer::createGizmoMesh() {
+    std::vector<float> v;
+    auto addLine = [&](float x1, float y1, float z1, float x2, float y2, float z2,
+                       float r, float g, float b) {
+        v.insert(v.end(), {x1,y1,z1, r,g,b,1,  x2,y2,z2, r,g,b,1});
+    };
+    auto addTri = [&](float x1,float y1,float z1, float x2,float y2,float z2, float x3,float y3,float z3,
+                      float r,float g,float b) {
+        v.insert(v.end(), {x1,y1,z1, r,g,b,1,  x2,y2,z2, r,g,b,1,  x3,y3,z3, r,g,b,1});
+    };
+    // Оси до 1.0
+    addLine(0,0,0, 1,0,0, 1,0.15f,0.15f);
+    addLine(0,0,0, 0,1,0, 0.15f,1,0.15f);
+    addLine(0,0,0, 0,0,1, 0.15f,0.25f,1);
+
+    // Наконечники-стрелки (конусы упрощённо — 2 треугольника)
+    addTri(1.0f,0,0, 0.88f,0.06f,0, 0.88f,-0.06f,0, 1,0.15f,0.15f);
+    addTri(0,1.0f,0, 0,0.88f,0.06f, 0,0.88f,-0.06f, 0.15f,1,0.15f);
+    addTri(0,0,1.0f, 0.06f,0,0.88f, -0.06f,0,0.88f, 0.15f,0.25f,1);
+
+    // Кольца (вращение) — 16 сегментов
+    for (int i = 0; i < 16; ++i) {
+        float a1 = i * (2.0f * 3.14159265f / 16.0f);
+        float a2 = (i + 1) * (2.0f * 3.14159265f / 16.0f);
+        // X-кольцо (плоскость YZ)
+        addLine(0, cosf(a1), sinf(a1), 0, cosf(a2), sinf(a2), 1,0.15f,0.15f);
+        // Y-кольцо (плоскость XZ)
+        addLine(cosf(a1), 0, sinf(a1), cosf(a2), 0, sinf(a2), 0.15f,1,0.15f);
+        // Z-кольцо (плоскость XY)
+        addLine(cosf(a1), sinf(a1), 0, cosf(a2), sinf(a2), 0, 0.15f,0.25f,1);
+    }
+
+    glGenVertexArrays(1, &gizmoVao_);
+    glBindVertexArray(gizmoVao_);
+    glGenBuffers(1, &gizmoVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, gizmoVbo_);
+    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 7 * sizeof(float), nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 7 * sizeof(float), reinterpret_cast<const void*>(3 * sizeof(float)));
     glBindVertexArray(0);
     return true;
 }
@@ -225,16 +297,56 @@ void Renderer::shutdown() {
     destroyTargets();
     if (skyProg_) glDeleteProgram(skyProg_);
     if (cubeProg_) glDeleteProgram(cubeProg_);
+    if (gizmoProg_) glDeleteProgram(gizmoProg_);
     if (cubeVbo_) glDeleteBuffers(1, &cubeVbo_);
     if (cubeIbo_) glDeleteBuffers(1, &cubeIbo_);
     if (cubeVao_) glDeleteVertexArrays(1, &cubeVao_);
+    if (gizmoVbo_) glDeleteBuffers(1, &gizmoVbo_);
+    if (gizmoVao_) glDeleteVertexArrays(1, &gizmoVao_);
     if (emptyVao_) glDeleteVertexArrays(1, &emptyVao_);
-    skyProg_ = cubeProg_ = 0;
-    cubeVbo_ = cubeIbo_ = cubeVao_ = emptyVao_ = 0;
+    skyProg_ = cubeProg_ = gizmoProg_ = 0;
+    cubeVbo_ = cubeIbo_ = cubeVao_ = gizmoVbo_ = gizmoVao_ = emptyVao_ = 0;
     ready_ = false;
 }
 
-void Renderer::render(const SceneParams& sp, const std::vector<CubeDraw>& cubes, float resScale) {
+void Renderer::drawGizmo(const GizmoState& gz, const SceneParams& sp) {
+    if (gz.mode == GizmoMode::NONE) return;
+    // Масштаб гизмо зависит от расстояния до камеры: чем дальше — тем больше, чтобы оставался одинаковым на экране
+    float dist = length(gz.camPos - gz.origin);
+    float s = std::max(0.2f, dist * 0.15f);
+
+    Mat4 model = identity();
+    model.m[0] = s; model.m[5] = s; model.m[10] = s;
+    model.m[12] = gz.origin.x;
+    model.m[13] = gz.origin.y;
+    model.m[14] = gz.origin.z;
+
+    Mat4 vp = mul(sp.vp, model);
+
+    glUseProgram(gizmoProg_);
+    glUniformMatrix4fv(glGetUniformLocation(gizmoProg_, "uVP"), 1, GL_FALSE, vp.m);
+    glDisable(GL_DEPTH_TEST);
+    glLineWidth(2.0f);
+    glBindVertexArray(gizmoVao_);
+    int count = static_cast<int>(gizmoVbo_ ? 1 : 1);
+    (void)count;
+    // Рисуем всё как линии (оси + кольца) и треугольники (наконечники).
+    // В буфере: сначала 3 линии осей (6 вершин), потом 3 наконечника (9 вершин), потом кольца (16*2*3 линии = 96 вершин)
+    // Проще: посчитать общее число вершин = (размер буфера) / 7.
+    // Но у нас нет сохранённого count — поэтому запросим размер буфера через glGetBufferParameteriv.
+    GLint size = 0;
+    glBindBuffer(GL_ARRAY_BUFFER, gizmoVbo_);
+    glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &size);
+    int totalVerts = size / (7 * sizeof(float));
+    int lineVerts = 6;      // 3 оси
+    int triVerts = 9;       // 3 наконечника
+    glDrawArrays(GL_LINES, 0, 6);
+    glDrawArrays(GL_TRIANGLES, 6, 9);
+    glDrawArrays(GL_LINES, 15, totalVerts - 15);
+    glEnable(GL_DEPTH_TEST);
+}
+
+void Renderer::render(const SceneParams& sp, const std::vector<CubeDraw>& cubes, const GizmoState& gz, float resScale) {
     if (!ready_) return;
     drawCalls_ = 0;
     triangles_ = 0;
@@ -270,7 +382,10 @@ void Renderer::render(const SceneParams& sp, const std::vector<CubeDraw>& cubes,
         triangles_ += cubeIndexCount_ / 3;
     }
 
-    // BLIT to screen
+    // GIZMO
+    drawGizmo(gz, sp);
+
+    // BLIT
     glDisable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
