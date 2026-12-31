@@ -62,7 +62,7 @@ Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (Cube+Gizmo) init");
+    logf("BlueDrift Engine (Cube+Gizmo drag) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -154,16 +154,14 @@ void Engine::setGizmoMode(int mode) {
     else if (mode == 1) gizmoMode_ = GizmoMode::MOVE;
     else if (mode == 2) gizmoMode_ = GizmoMode::ROTATE;
     else if (mode == 3) gizmoMode_ = GizmoMode::SCALE;
-    logf("gizmoMode -> %d", mode);
 }
 
-void Engine::setSelected(int id) {
-    selectedId_ = id;
-    logf("selectedId -> %d", id);
-}
+void Engine::setSelected(int id) { selectedId_ = id; }
 
 void Engine::dragGizmo(float dx, float dy) {
-    (void)dx; (void)dy;
+    std::lock_guard<std::mutex> lk(gizmoMu_);
+    dragDx_ += dx;
+    dragDy_ += dy;
 }
 
 void Engine::setOption(int id, float value) {
@@ -200,6 +198,33 @@ void Engine::update(double dt) {
     {
         std::lock_guard<std::mutex> lk(sceneMu_);
         if (hasScene_) { currentScene_ = pendingScene_; hasScene_ = false; }
+    }
+
+    // --- применяем drag к выбранному объекту ---
+    float ddx = 0.f, ddy = 0.f;
+    {
+        std::lock_guard<std::mutex> lk(gizmoMu_);
+        ddx = dragDx_; ddy = dragDy_;
+        dragDx_ = dragDy_ = 0.f;
+    }
+    if ((ddx != 0.f || ddy != 0.f) && selectedId_ >= 0 && gizmoMode_ != GizmoMode::NONE) {
+        std::lock_guard<std::mutex> lk(sceneMu_);
+        for (auto& o : currentScene_) {
+            if (o.id != selectedId_) continue;
+            float moveScale = camDist_ * 0.01f;
+            if (gizmoMode_ == GizmoMode::MOVE) {
+                o.px += ddx * moveScale;
+                o.py -= ddy * moveScale;
+            } else if (gizmoMode_ == GizmoMode::ROTATE) {
+                o.ry += ddx * 0.05f;
+                o.rx += ddy * 0.05f;
+            } else if (gizmoMode_ == GizmoMode::SCALE) {
+                o.sx = clampf(o.sx + ddx * 0.03f, 0.1f, 10.f);
+                o.sy = clampf(o.sy + ddy * 0.03f, 0.1f, 10.f);
+                o.sz = clampf(o.sz + (ddx + ddy) * 0.02f, 0.1f, 10.f);
+            }
+            break;
+        }
     }
 
     simTime_ += dt;
