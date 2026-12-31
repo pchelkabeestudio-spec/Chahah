@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -28,13 +30,12 @@ class EditorOverlay(
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
-        // ---- TOP BAR (клик по любому месту снимает выделение) ----
+        // ---- TOP BAR ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
             setPadding(12, 10, 12, 10)
             isClickable = true
-            isFocusable = true
             setOnClickListener {
                 scene.clearSelection()
                 clearFocus()
@@ -60,17 +61,24 @@ class EditorOverlay(
         topBtn("SAVE") { scene.save() }
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
-        // ---- LEFT: PROJECT (клик по любому месту снимает выделение) ----
+        // ---- LEFT: PROJECT ----
+        // OnTouchListener ловит касание в любом месте области (в т.ч. по пустому фону).
         val leftScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
             isClickable = true
             isFocusable = true
             addView(projectList)
-            setOnClickListener {
-                scene.clearSelection()
-                clearFocus()
-                onSceneChanged()
-                refresh()
+            setOnTouchListener { v, e ->
+                if (e.action == MotionEvent.ACTION_UP) {
+                    // если это был короткий тап (без скролла) — снимаем выделение
+                    if (Math.abs(e.x - e.downX) < 20 && Math.abs(e.y - e.downY) < 20) {
+                        scene.clearSelection()
+                        clearFocus()
+                        onSceneChanged()
+                        refresh()
+                    }
+                }
+                false
             }
         }
         projectList.isClickable = false
@@ -88,18 +96,11 @@ class EditorOverlay(
             topMargin = topBarHeight
         })
 
-        // ---- TOOLBAR: чёрные кнопки без подложки, от края PROJECT ----
+        // ---- TOOLBAR: чёрные кнопки без подложки ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, 0)
             gravity = Gravity.START
-            isClickable = true
-            setOnClickListener {
-                scene.clearSelection()
-                clearFocus()
-                onSceneChanged()
-                refresh()
-            }
         }
         fun toolBtn(t: Tool, label: String) {
             val b = Button(ctx)
