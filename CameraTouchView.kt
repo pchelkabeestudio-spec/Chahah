@@ -1,6 +1,7 @@
 package com.bluedrift.game
 
 import android.content.Context
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 
@@ -10,8 +11,17 @@ class CameraTouchView(ctx: Context) : View(ctx) {
     private var lastDist = 0f
     private var isSingle = false
     private var isMulti = false
+    private var gestureDetector = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            // TODO: raycast -> focus selected 3D object by screen coords
+            // Пока для теста: фокусируемся в центр и печатаем в лог
+            Native.focusTarget(0f, 0f, 0f, 6f)
+            return true
+        }
+    })
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        gestureDetector.onTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lastX = e.x; lastY = e.y
