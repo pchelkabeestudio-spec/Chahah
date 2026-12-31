@@ -29,7 +29,8 @@ class CameraTouchView(ctx: Context) : View(ctx) {
                 if (e.pointerCount == 1 && isSingle) {
                     val dx = e.x - lastX
                     val dy = e.y - lastY
-                    Native.cameraOrbit(dx * 0.006f, dy * 0.006f)
+                    // ИНВЕРСИЯ: палец вправо → объект визуально влево
+                    Native.cameraOrbit(-dx * 0.006f, -dy * 0.006f)
                     lastX = e.x; lastY = e.y
                 } else if (e.pointerCount == 2 && isMulti) {
                     val d = dist(e)
