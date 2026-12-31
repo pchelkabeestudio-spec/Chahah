@@ -15,9 +15,7 @@ object Native {
     external fun focusTarget(x: Float, y: Float, z: Float, dist: Float)
 
     external fun setScene(floats: FloatArray)
-    external fun setGizmoMode(mode: Int)
-    external fun setSelected(id: Int)
-    external fun dragGizmo(dx: Float, dy: Float)
+    external fun setEditorState(selectedId: Int, mode: Int)
 
     external fun setOption(id: Int, value: Float)
     external fun getDebugText(): String
