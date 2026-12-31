@@ -25,7 +25,7 @@ class EditorOverlay(
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
-        // ---- TOP BAR ----
+        // ---- TOP BAR (кнопки сцены) ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
@@ -49,30 +49,7 @@ class EditorOverlay(
         topBtn("SAVE") { scene.save() }
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
-        // ---- LEFT: PROJECT ----
-        val leftScroll = ScrollView(ctx).apply {
-            setBackgroundColor(0xAA0A0F14.toInt())
-            addView(projectList)
-            setOnClickListener {
-                scene.clearSelection()
-                onSceneChanged()
-                refresh()
-            }
-        }
-        addView(leftScroll, LayoutParams(dp(180), LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP).apply {
-            topMargin = dp(56)
-        })
-
-        // ---- RIGHT: INSPECTOR ----
-        val rightScroll = ScrollView(ctx).apply {
-            setBackgroundColor(0xAA0A0F14.toInt())
-            addView(inspectorBox)
-        }
-        addView(rightScroll, LayoutParams(dp(200), LayoutParams.MATCH_PARENT, Gravity.END or Gravity.TOP).apply {
-            topMargin = dp(56)
-        })
-
-        // ---- BOTTOM: TOOLBAR ----
+        // ---- TOOLBAR (сразу под topBar) ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
@@ -95,8 +72,31 @@ class EditorOverlay(
         toolBtn(Tool.MOVE, "MOVE")
         toolBtn(Tool.ROTATE, "ROTATE")
         toolBtn(Tool.SCALE, "SCALE")
-        addView(toolbar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(16)
+        addView(toolbar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(52)
+        })
+
+        // ---- LEFT: PROJECT (клик по всей области снимает выделение) ----
+        val leftScroll = ScrollView(ctx).apply {
+            setBackgroundColor(0xAA0A0F14.toInt())
+            addView(projectList)
+        }
+        leftScroll.setOnClickListener {
+            scene.clearSelection()
+            onSceneChanged()
+            refresh()
+        }
+        addView(leftScroll, LayoutParams(dp(180), LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP).apply {
+            topMargin = dp(108)
+        })
+
+        // ---- RIGHT: INSPECTOR ----
+        val rightScroll = ScrollView(ctx).apply {
+            setBackgroundColor(0xAA0A0F14.toInt())
+            addView(inspectorBox)
+        }
+        addView(rightScroll, LayoutParams(dp(200), LayoutParams.MATCH_PARENT, Gravity.END or Gravity.TOP).apply {
+            topMargin = dp(108)
         })
 
         refresh()
