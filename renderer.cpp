@@ -159,6 +159,53 @@ void main() {
 }
 )GLSL";
 
+// Хелпер: добавить треугольный «прут» (параллелепипед) из (0,0,0) в (dx,dy,dz)
+void addBar(std::vector<float>& v,
+            float dx, float dy, float dz,
+            float r, float g, float b, float thick) {
+    // найдём ортогональные оси
+    float len = std::sqrt(dx*dx + dy*dy + dz*dz);
+    if (len < 1e-5f) return;
+    float ux = dx / len, uy = dy / len, uz = dz / len;
+    // v1 = перпендикуляр
+    float vx = -uy, vy = ux, vz = 0.f;
+    if (std::fabs(ux) > 0.9f) { vx = 0; vy = uz; vz = -uy; }
+    float vl = std::sqrt(vx*vx + vy*vy + vz*vz);
+    vx /= vl; vy /= vl; vz /= vl;
+    // w = u x v
+    float wx = uy*vz - uz*vy;
+    float wy = uz*vx - ux*vz;
+    float wz = ux*vy - uy*vx;
+
+    float h = thick * 0.5f;
+    float ox[4] = { vx*h + wx*h,  vx*h - wx*h, -vx*h - wx*h, -vx*h + wx*h };
+    float oy[4] = { vy*h + wy*h,  vy*h - wy*h, -vy*h - wy*h, -vy*h + wy*h };
+    float oz[4] = { vz*h + wz*h,  vz*h - wz*h, -vz*h - wz*h, -vz*h + wz*h };
+
+    auto push = [&](float x, float y, float z) {
+        v.push_back(x); v.push_back(y); v.push_back(z);
+        v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
+    };
+
+    // 4 боковые грани, каждая = 2 треугольника
+    for (int i = 0; i < 4; ++i) {
+        int j = (i + 1) % 4;
+        // начало
+        push(ox[i], oy[i], oz[i]);
+        push(ox[j], oy[j], oz[j]);
+        push(dx + ox[i], dy + oy[i], dz + oz[i]);
+        // второй треугольник
+        push(ox[j], oy[j], oz[j]);
+        push(dx + ox[j], dy + oy[j], dz + oz[j]);
+        push(dx + ox[i], dy + oy[i], dz + oz[i]);
+    }
+    // торцы (2 треугольника на каждый)
+    push(ox[0], oy[0], oz[0]); push(ox[1], oy[1], oz[1]); push(ox[2], oy[2], oz[2]);
+    push(ox[0], oy[0], oz[0]); push(ox[2], oy[2], oz[2]); push(ox[3], oy[3], oz[3]);
+    push(dx+ox[0], dy+oy[0], dz+oz[0]); push(dx+ox[1], dy+oy[1], dz+oz[1]); push(dx+ox[2], dy+oy[2], dz+oz[2]);
+    push(dx+ox[0], dy+oy[0], dz+oz[0]); push(dx+ox[2], dy+oy[2], dz+oz[2]); push(dx+ox[3], dy+oy[3], dz+oz[3]);
+}
+
 }  // namespace
 
 bool Renderer::init(int outW, int outH) {
@@ -174,7 +221,7 @@ bool Renderer::init(int outW, int outH) {
 
     glGenVertexArrays(1, &emptyVao_);
     ready_ = true;
-    logf("Renderer ready: sky + cube + gizmo");
+    logf("Renderer ready: sky + cube + gizmo (tris)");
     return true;
 }
 
@@ -209,46 +256,25 @@ bool Renderer::createCubeMesh() {
 }
 
 bool Renderer::createGizmoMesh() {
-    std::vector<float> lines;
-    std::vector<float> tris;
-    auto addLine = [&](float x1, float y1, float z1, float x2, float y2, float z2,
-                       float r, float g, float b) {
-        lines.insert(lines.end(), {x1,y1,z1, r,g,b,1,  x2,y2,z2, r,g,b,1});
-    };
-    auto addTri = [&](float x1,float y1,float z1, float x2,float y2,float z2, float x3,float y3,float z3,
-                      float r,float g,float b) {
-        tris.insert(tris.end(), {x1,y1,z1, r,g,b,1,  x2,y2,z2, r,g,b,1,  x3,y3,z3, r,g,b,1});
-    };
+    std::vector<float> v;
+    const float thick = 0.05f;
+    // Оси: красная X, зелёная Y, синяя Z
+    addBar(v, 1.0f, 0.0f, 0.0f, 1.0f, 0.15f, 0.15f, thick);
+    addBar(v, 0.0f, 1.0f, 0.0f, 0.15f, 1.0f, 0.15f, thick);
+    addBar(v, 0.0f, 0.0f, 1.0f, 0.15f, 0.25f, 1.0f, thick);
+    // Наконечники (стрелки) — увеличенные конусы через два бара
+    addBar(v, 0.12f, 0.0f, 0.0f, 1.0f, 0.15f, 0.15f, thick * 2.5f); // X tip
+    addBar(v, 0.0f, 0.12f, 0.0f, 0.15f, 1.0f, 0.15f, thick * 2.5f); // Y tip
+    addBar(v, 0.0f, 0.0f, 0.12f, 0.15f, 0.25f, 1.0f, thick * 2.5f); // Z tip
 
-    // оси
-    addLine(0,0,0, 1,0,0, 1,0.15f,0.15f);
-    addLine(0,0,0, 0,1,0, 0.15f,1,0.15f);
-    addLine(0,0,0, 0,0,1, 0.15f,0.25f,1);
-    // наконечники
-    addTri(1.0f,0,0, 0.88f,0.06f,0, 0.88f,-0.06f,0, 1,0.15f,0.15f);
-    addTri(0,1.0f,0, 0,0.88f,0.06f, 0,0.88f,-0.06f, 0.15f,1,0.15f);
-    addTri(0,0,1.0f, 0.06f,0,0.88f, -0.06f,0,0.88f, 0.15f,0.25f,1);
-    // кольца (вращение)
-    for (int i = 0; i < 16; ++i) {
-        float a1 = i * (2.0f * 3.14159265f / 16.0f);
-        float a2 = (i + 1) * (2.0f * 3.14159265f / 16.0f);
-        addLine(0, cosf(a1), sinf(a1), 0, cosf(a2), sinf(a2), 1,0.15f,0.15f);
-        addLine(cosf(a1), 0, sinf(a1), cosf(a2), 0, sinf(a2), 0.15f,1,0.15f);
-        addLine(cosf(a1), sinf(a1), 0, cosf(a2), sinf(a2), 0, 0.15f,0.25f,1);
-    }
-
-    gizmoLineCount_ = static_cast<int>(lines.size() / 7);
-    gizmoTriCount_ = static_cast<int>(tris.size() / 7);
-
-    std::vector<float> all;
-    all.insert(all.end(), tris.begin(), tris.end());     // сначала треугольники
-    all.insert(all.end(), lines.begin(), lines.end());    // потом линии
+    gizmoTriCount_ = static_cast<int>(v.size() / 7);
+    gizmoLineCount_ = 0;
 
     glGenVertexArrays(1, &gizmoVao_);
     glBindVertexArray(gizmoVao_);
     glGenBuffers(1, &gizmoVbo_);
     glBindBuffer(GL_ARRAY_BUFFER, gizmoVbo_);
-    glBufferData(GL_ARRAY_BUFFER, all.size() * sizeof(float), all.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 7 * sizeof(float), nullptr);
     glEnableVertexAttribArray(1);
@@ -319,9 +345,10 @@ void Renderer::shutdown() {
 void Renderer::drawGizmo(const GizmoState& gz, const SceneParams& sp) {
     if (gz.mode == GizmoMode::NONE) return;
     if (!gizmoVbo_ || !gizmoVao_ || !gizmoProg_) return;
+    if (gizmoTriCount_ <= 0) return;
 
     float dist = length(gz.camPos - gz.origin);
-    float s = std::max(0.2f, dist * 0.15f);
+    float s = std::max(0.3f, dist * 0.25f);
 
     Mat4 model = identityMat();
     model.m[0] = s; model.m[5] = s; model.m[10] = s;
@@ -336,10 +363,8 @@ void Renderer::drawGizmo(const GizmoState& gz, const SceneParams& sp) {
     if (loc >= 0) glUniformMatrix4fv(loc, 1, GL_FALSE, vp.m);
 
     glDisable(GL_DEPTH_TEST);
-    glLineWidth(2.0f);
     glBindVertexArray(gizmoVao_);
-    if (gizmoTriCount_ > 0) glDrawArrays(GL_TRIANGLES, 0, gizmoTriCount_);
-    if (gizmoLineCount_ > 0) glDrawArrays(GL_LINES, gizmoTriCount_, gizmoLineCount_);
+    glDrawArrays(GL_TRIANGLES, 0, gizmoTriCount_);
     glEnable(GL_DEPTH_TEST);
 }
 
