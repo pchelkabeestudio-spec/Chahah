@@ -30,7 +30,6 @@ class EditorOverlay(
             setBackgroundColor(0xCC101820.toInt())
             setPadding(12, 10, 12, 10)
         }
-
         fun topBtn(text: String, action: () -> Unit) {
             val b = Button(ctx)
             b.text = text
@@ -39,13 +38,10 @@ class EditorOverlay(
             b.setOnClickListener { action(); refresh() }
             topBar.addView(b)
         }
-
         topBtn("+ CUBE") { scene.addObject("Cube", "cube", 0f, 0f, 0f); onSceneChanged() }
-        topBtn("+ SPHERE") { scene.addObject("Sphere", "sphere", 1f, 0f, 0f); onSceneChanged() }
         topBtn("UNDO") { scene.undo(); onSceneChanged() }
         topBtn("REDO") { scene.redo(); onSceneChanged() }
         topBtn("SAVE") { scene.save() }
-
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         val leftScroll = ScrollView(ctx).apply {
@@ -82,13 +78,14 @@ class EditorOverlay(
 
         for (o in scene.objects) {
             val tv = TextView(context).apply {
-                text = "  " + o.name + " (" + o.type + ")"
+                text = "  " + o.name + " #" + o.id
                 setTextColor(if (selected?.id == o.id) Color.YELLOW else Color.WHITE)
                 textSize = 12f
                 setPadding(12, 14, 12, 14)
                 setBackgroundColor(if (selected?.id == o.id) 0xFF203040.toInt() else Color.TRANSPARENT)
                 setOnClickListener {
                     selected = o
+                    onSceneChanged()
                     refresh()
                 }
             }
@@ -116,12 +113,9 @@ class EditorOverlay(
             return
         }
 
-        // NEW: кнопка FOCUS
         val focusBtn = Button(context).apply {
             text = "FOCUS (F)"
-            setOnClickListener {
-                Native.focusTarget(sel.px, sel.py, sel.pz, 5f)
-            }
+            setOnClickListener { Native.focusTarget(sel.px, sel.py, sel.pz, 4f) }
         }
         inspectorBox.addView(focusBtn)
 
