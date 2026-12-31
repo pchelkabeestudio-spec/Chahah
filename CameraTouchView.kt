@@ -13,9 +13,7 @@ class CameraTouchView(ctx: Context) : View(ctx) {
     private var isMulti = false
     private var gestureDetector = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            // TODO: raycast -> focus selected 3D object by screen coords
-            // Пока для теста: фокусируемся в центр и печатаем в лог
-            Native.focusTarget(0f, 0f, 0f, 6f)
+            Native.focusTarget(0f, 0f, 0f, 5f)
             return true
         }
     })
@@ -23,15 +21,9 @@ class CameraTouchView(ctx: Context) : View(ctx) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         gestureDetector.onTouchEvent(e)
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                lastX = e.x; lastY = e.y
-                isSingle = true; isMulti = false
-            }
+            MotionEvent.ACTION_DOWN -> { lastX = e.x; lastY = e.y; isSingle = true; isMulti = false }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (e.pointerCount == 2) {
-                    lastDist = dist(e)
-                    isSingle = false; isMulti = true
-                }
+                if (e.pointerCount == 2) { lastDist = dist(e); isSingle = false; isMulti = true }
             }
             MotionEvent.ACTION_MOVE -> {
                 if (e.pointerCount == 1 && isSingle) {
@@ -45,13 +37,10 @@ class CameraTouchView(ctx: Context) : View(ctx) {
                     lastDist = d
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                isSingle = false; isMulti = false
-            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { isSingle = false; isMulti = false }
             MotionEvent.ACTION_POINTER_UP -> {
                 if (e.pointerCount - 1 == 1) {
-                    isMulti = false
-                    isSingle = true
+                    isMulti = false; isSingle = true
                     val idx = if (e.actionIndex == 0) 1 else 0
                     lastX = e.getX(idx); lastY = e.getY(idx)
                 }
