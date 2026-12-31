@@ -51,6 +51,10 @@ JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_pick(JNIEnv*, jobject, jfl
     bd::engine().pick(x, y);
 }
 
+JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_focusTarget(JNIEnv*, jobject, jfloat x, jfloat y, jfloat z, jfloat dist) {
+    bd::engine().focusTarget(x, y, z, dist);
+}
+
 JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setOption(JNIEnv*, jobject, jint id, jfloat value) {
     bd::engine().setOption(id, value);
 }
