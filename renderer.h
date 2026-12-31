@@ -1,5 +1,5 @@
 #pragma once
-#include "gl_util.h"
+#include <GLES3/gl3.h>
 #include "mathx.h"
 #include <vector>
 
@@ -33,13 +33,11 @@ private:
     bool createTargets(int w, int h);
     void destroyTargets();
     bool createCubeMesh();
-    void fullscreen();
 
-    Program sky_, cube_, bright_, blur_, post_;
+    GLuint skyProg_ = 0, cubeProg_ = 0;
     GLuint cubeVao_ = 0, cubeVbo_ = 0, cubeIbo_ = 0;
     GLuint emptyVao_ = 0;
     GLuint sceneTex_ = 0, sceneFbo_ = 0, sceneDepth_ = 0;
-    GLuint bloomTex_[2] = {0, 0}, bloomFbo_[2] = {0, 0};
     int outW_ = 0, outH_ = 0, sceneW_ = 0, sceneH_ = 0, bloomW_ = 0, bloomH_ = 0;
     int cubeIndexCount_ = 0;
     int drawCalls_ = 0, triangles_ = 0;
