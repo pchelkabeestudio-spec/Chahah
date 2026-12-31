@@ -91,3 +91,12 @@ JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_logLine(JNIEnv* env, jobje
 }
 
 }  // extern "C"
+JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setGizmoMode(JNIEnv*, jobject, jint mode) {
+    bd::engine().setGizmoMode(mode);
+}
+JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setSelected(JNIEnv*, jobject, jint id) {
+    bd::engine().setSelected(id);
+}
+JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_dragGizmo(JNIEnv*, jobject, jfloat dx, jfloat dy) {
+    bd::engine().dragGizmo(dx, dy);
+}
