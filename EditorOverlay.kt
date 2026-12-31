@@ -17,7 +17,8 @@ import android.widget.TextView
 class EditorOverlay(
     ctx: Context,
     private val scene: SceneManager,
-    private val onSceneChanged: () -> Unit
+    private val onSceneChanged: () -> Unit,
+    private val onToolChanged: () -> Unit
 ) : FrameLayout(ctx) {
 
     private val projectList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -26,7 +27,6 @@ class EditorOverlay(
 
     private val panelWidth = dp(180)
     private val topBarHeight = dp(56)
-
     private var touchDownX = 0f
     private var touchDownY = 0f
 
@@ -42,7 +42,7 @@ class EditorOverlay(
             setOnClickListener {
                 scene.clearSelection()
                 clearFocus()
-                onSceneChanged()
+                onToolChanged()
                 refresh()
             }
         }
@@ -72,15 +72,12 @@ class EditorOverlay(
             addView(projectList)
             setOnTouchListener { v, e ->
                 when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        touchDownX = e.x
-                        touchDownY = e.y
-                    }
+                    MotionEvent.ACTION_DOWN -> { touchDownX = e.x; touchDownY = e.y }
                     MotionEvent.ACTION_UP -> {
                         if (Math.abs(e.x - touchDownX) < 20 && Math.abs(e.y - touchDownY) < 20) {
                             scene.clearSelection()
                             clearFocus()
-                            onSceneChanged()
+                            onToolChanged()
                             refresh()
                         }
                     }
@@ -118,7 +115,7 @@ class EditorOverlay(
             b.setTextColor(Color.WHITE)
             b.setOnClickListener {
                 scene.changeTool(t)
-                onSceneChanged()
+                onToolChanged()   // только editor state, НЕ пересылаем сцену
                 refresh()
             }
             toolButtons[t] = b
@@ -149,7 +146,7 @@ class EditorOverlay(
             setBackgroundColor(0xFF1A2630.toInt())
             setOnClickListener {
                 scene.clearSelection()
-                onSceneChanged()
+                onToolChanged()
                 refresh()
             }
         }
@@ -164,7 +161,7 @@ class EditorOverlay(
                 setBackgroundColor(if (scene.selectedId == o.id) 0xFF203040.toInt() else Color.TRANSPARENT)
                 setOnClickListener {
                     scene.select(o.id)
-                    onSceneChanged()
+                    onToolChanged()
                     refresh()
                 }
             }
