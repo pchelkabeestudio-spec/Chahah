@@ -62,7 +62,7 @@ Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (Cube+Gizmo safe) init");
+    logf("BlueDrift Engine (Cube+Gizmo) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -154,12 +154,15 @@ void Engine::setGizmoMode(int mode) {
     else if (mode == 1) gizmoMode_ = GizmoMode::MOVE;
     else if (mode == 2) gizmoMode_ = GizmoMode::ROTATE;
     else if (mode == 3) gizmoMode_ = GizmoMode::SCALE;
+    logf("gizmoMode -> %d", mode);
 }
 
-void Engine::setSelected(int id) { selectedId_ = id; }
+void Engine::setSelected(int id) {
+    selectedId_ = id;
+    logf("selectedId -> %d", id);
+}
 
 void Engine::dragGizmo(float dx, float dy) {
-    // Отключено для стабильности: таскание пальцем пока ничего не меняет
     (void)dx; (void)dy;
 }
 
@@ -273,7 +276,7 @@ void Engine::frame(int64_t ns) {
         GizmoState gz;
         gz.mode = GizmoMode::NONE;
         gz.camPos = sp.cam;
-        if (selectedId_ >= 0) {
+        if (selectedId_ >= 0 && gizmoMode_ != GizmoMode::NONE) {
             for (const auto& o : snapshot) {
                 if (o.id == selectedId_) {
                     gz.mode = gizmoMode_;
@@ -292,8 +295,8 @@ std::string Engine::debugText() {
     char head[256];
     {
         std::lock_guard<std::mutex> lk(statsMu_);
-        std::snprintf(head, sizeof(head), "FPS %.1f  dist %.1f  yaw %.2f  pitch %.2f\n",
-                      fps_, camDist_, camYaw_, camPitch_);
+        std::snprintf(head, sizeof(head), "FPS %.1f  dist %.1f  yaw %.2f  pitch %.2f  sel %d  gz %d\n",
+                      fps_, camDist_, camYaw_, camPitch_, selectedId_, (int)gizmoMode_);
     }
     return std::string(head);
 }
