@@ -22,25 +22,24 @@ class EditorOverlay(
     private val inspectorBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val toolButtons = mutableMapOf<Tool, Button>()
 
-    private val panelWidth = dp(200)
-    private val topBarHeight = dp(64)   // было 56 — вернули крупную верхнюю панель
+    private val panelWidth = dp(180)
+    private val topBarHeight = dp(56)
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
-        // ---- TOP BAR (крупная, как раньше) ----
+        // ---- TOP BAR (как в старых версиях) ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
-            setPadding(12, 12, 12, 12)
+            setPadding(12, 10, 12, 10)
         }
         fun topBtn(text: String, action: () -> Unit) {
             val b = Button(ctx)
             b.text = text
-            b.textSize = 13f
-            b.setPadding(20, 12, 20, 12)
-            b.setBackgroundColor(0xFF15202A.toInt())
-            b.setTextColor(Color.WHITE)
+            b.textSize = 11f
+            b.setPadding(16, 8, 16, 8)
+            // НЕ задаём background — стандартная светлая кнопка Android
             b.setOnClickListener { action(); refresh() }
             topBar.addView(b)
         }
@@ -82,7 +81,7 @@ class EditorOverlay(
             topMargin = topBarHeight
         })
 
-        // ---- TOOLBAR: старый крупный размер, чёрные, без подложки ----
+        // ---- TOOLBAR: чёрные кнопки без подложки, компактные, от края PROJECT ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, 0)
@@ -91,8 +90,8 @@ class EditorOverlay(
         fun toolBtn(t: Tool, label: String) {
             val b = Button(ctx)
             b.text = label
-            b.textSize = 12f
-            b.setPadding(18, 10, 18, 10)
+            b.textSize = 11f
+            b.setPadding(14, 8, 14, 8)
             b.setBackgroundColor(0xFF000000.toInt())
             b.setTextColor(Color.WHITE)
             b.setOnClickListener {
@@ -170,8 +169,6 @@ class EditorOverlay(
         } else {
             val focusBtn = Button(context).apply {
                 text = "FOCUS (F)"
-                setBackgroundColor(0xFF15202A.toInt())
-                setTextColor(Color.WHITE)
                 setOnClickListener { Native.focusTarget(sel.px, sel.py, sel.pz, 4f) }
             }
             inspectorBox.addView(focusBtn)
@@ -188,8 +185,6 @@ class EditorOverlay(
 
             val del = Button(context).apply {
                 text = "УДАЛИТЬ"
-                setBackgroundColor(0xFF15202A.toInt())
-                setTextColor(Color.WHITE)
                 setOnClickListener {
                     scene.removeObject(sel.id)
                     onSceneChanged()
