@@ -19,6 +19,14 @@ class SceneManager(private val filesDir: String) {
     private val redoStack = ArrayDeque<String>()
     private var nextId = 1
 
+    var selectedId: Int = -1
+        private set
+
+    fun selected(): SceneObject? = objects.firstOrNull { it.id == selectedId }
+
+    fun select(id: Int) { selectedId = id }
+    fun clearSelection() { selectedId = -1 }
+
     fun load() {
         val f = File(filesDir, "scene.json")
         if (!f.exists()) {
@@ -45,12 +53,14 @@ class SceneManager(private val filesDir: String) {
         pushUndo()
         val o = SceneObject(nextId++, name, type, x, y, z, 0f, 0f, 0f, 1f, 1f, 1f)
         objects.add(o)
+        selectedId = o.id
         return o
     }
 
     fun removeObject(id: Int) {
         pushUndo()
         objects.removeAll { it.id == id }
+        if (selectedId == id) selectedId = -1
     }
 
     fun updateTransform(o: SceneObject) {
