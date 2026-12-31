@@ -28,7 +28,7 @@ class EditorOverlay(
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
-        // ---- TOP BAR (как в старых версиях) ----
+        // ---- TOP BAR ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
@@ -39,7 +39,6 @@ class EditorOverlay(
             b.text = text
             b.textSize = 11f
             b.setPadding(16, 8, 16, 8)
-            // НЕ задаём background — стандартная светлая кнопка Android
             b.setOnClickListener { action(); refresh() }
             topBar.addView(b)
         }
@@ -81,7 +80,7 @@ class EditorOverlay(
             topMargin = topBarHeight
         })
 
-        // ---- TOOLBAR: чёрные кнопки без подложки, компактные, от края PROJECT ----
+        // ---- TOOLBAR: чёрные кнопки без подложки, вплотную под topBar ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, 0)
@@ -96,6 +95,7 @@ class EditorOverlay(
             b.setTextColor(Color.WHITE)
             b.setOnClickListener {
                 scene.changeTool(t)
+                onSceneChanged()   // <-- ВАЖНО: сообщаем C++ о смене инструмента
                 refresh()
             }
             toolButtons[t] = b
@@ -106,7 +106,7 @@ class EditorOverlay(
         toolBtn(Tool.ROTATE, "ROTATE")
         toolBtn(Tool.SCALE, "SCALE")
         addView(toolbar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
-            topMargin = topBarHeight + dp(4)
+            topMargin = topBarHeight
             leftMargin = panelWidth
         })
 
