@@ -56,7 +56,6 @@ Mat4 makeModel(const SceneObj& o) {
     return m;
 }
 
-// Проецирует мировую точку в NDC (-1..1).
 bool projectToNdc(const Mat4& vp, const Vec3& p, float& outX, float& outY) {
     float x = vp.m[0]*p.x + vp.m[4]*p.y + vp.m[8]*p.z + vp.m[12];
     float y = vp.m[1]*p.x + vp.m[5]*p.y + vp.m[9]*p.z + vp.m[13];
@@ -72,7 +71,6 @@ float dist2D(float x1, float y1, float x2, float y2) {
     return std::sqrt(dx*dx + dy*dy);
 }
 
-// Расстояние от точки (px,py) до отрезка (ax,ay)-(bx,by) в 2D NDC
 float distToSegment2D(float px, float py, float ax, float ay, float bx, float by) {
     float dx = bx - ax, dy = by - ay;
     float len2 = dx*dx + dy*dy;
@@ -181,13 +179,9 @@ void Engine::setGizmoMode(int mode) {
     else if (mode == 1) gizmoMode_ = GizmoMode::MOVE;
     else if (mode == 2) gizmoMode_ = GizmoMode::ROTATE;
     else if (mode == 3) gizmoMode_ = GizmoMode::SCALE;
-    logf("gizmoMode -> %d", mode);
 }
 
-void Engine::setSelected(int id) {
-    selectedId_ = id;
-    logf("selectedId -> %d", id);
-}
+void Engine::setSelected(int id) { selectedId_ = id; }
 
 void Engine::touchDown(float nx, float ny) {
     std::lock_guard<std::mutex> lk(gizmoMu_);
@@ -197,7 +191,6 @@ void Engine::touchDown(float nx, float ny) {
 
     if (selectedId_ < 0 || gizmoMode_ == GizmoMode::NONE) return;
 
-    // Находим выбранный объект
     SceneObj obj;
     bool found = false;
     {
@@ -208,7 +201,6 @@ void Engine::touchDown(float nx, float ny) {
     }
     if (!found) return;
 
-    // Строим VP
     float cp = std::cos(camPitch_), sp_ = std::sin(camPitch_);
     Vec3 dir(std::sin(camYaw_) * cp, sp_, std::cos(camYaw_) * cp);
     Vec3 eye = camTarget_ + dir * camDist_;
@@ -224,7 +216,6 @@ void Engine::touchDown(float nx, float ny) {
     float distCam = length(eye - origin);
     float s = std::max(0.3f, distCam * 0.25f);
 
-    // Проецируем концы осей
     float ox, oy;
     if (!projectToNdc(vp, origin, ox, oy)) return;
 
@@ -238,14 +229,11 @@ void Engine::touchDown(float nx, float ny) {
         if (!projectToNdc(vp, axisEnd[i], endX[i][0], endX[i][1])) return;
     }
 
-    // Ищем ближайшую ось к точке касания
     float best = 1e9f;
     int bestAxis = -1;
     for (int i = 0; i < 3; ++i) {
         float d = distToSegment2D(nx, ny, ox, oy, endX[i][0], endX[i][1]);
-        // в режиме ROTATE — кольца: считаем расстояние до окружности
         if (gizmoMode_ == GizmoMode::ROTATE) {
-            // приближённо: расстояние от точки до окружности радиуса |end - origin| в NDC
             float r = dist2D(ox, oy, endX[i][0], endX[i][1]);
             float dr = std::fabs(dist2D(nx, ny, ox, oy) - r);
             d = dr;
@@ -253,13 +241,10 @@ void Engine::touchDown(float nx, float ny) {
         if (d < best) { best = d; bestAxis = i; }
     }
 
-    // Порог в NDC (~8% экрана)
     float threshold = 0.08f;
     if (best < threshold) {
         activeAxis_ = bestAxis;
         logf("activeAxis -> %d", activeAxis_);
-    } else {
-        logf("touchDown miss (best %.3f)", best);
     }
 }
 
@@ -315,7 +300,6 @@ void Engine::update(double dt) {
         if (hasScene_) { currentScene_ = pendingScene_; hasScene_ = false; }
     }
 
-    // Применяем drag к выбранному объекту
     int axis;
     float ddx, ddy;
     {
@@ -328,19 +312,21 @@ void Engine::update(double dt) {
         std::lock_guard<std::mutex> lk(sceneMu_);
         for (auto& o : currentScene_) {
             if (o.id != selectedId_) continue;
-            float scale = camDist_ * 0.01f;
+            const float moveSpeed = 0.6f;
+            const float rotSpeed = 1.8f;
+            const float scaleSpeed = 1.2f;
             if (gizmoMode_ == GizmoMode::MOVE) {
-                if (axis == 0) o.px += ddx * scale * 3.f;
-                else if (axis == 1) o.py += ddy * scale * 3.f;
-                else o.pz += ddx * scale * 3.f;
+                if (axis == 0) o.px -= ddx * moveSpeed;
+                else if (axis == 1) o.py += ddy * moveSpeed;
+                else o.pz -= ddx * moveSpeed;
             } else if (gizmoMode_ == GizmoMode::ROTATE) {
-                if (axis == 0) o.rx += ddy * 2.f;
-                else if (axis == 1) o.ry += ddx * 2.f;
-                else o.rz += ddx * 2.f;
+                if (axis == 0) o.rx += ddy * rotSpeed;
+                else if (axis == 1) o.ry -= ddx * rotSpeed;
+                else o.rz += ddx * rotSpeed;
             } else if (gizmoMode_ == GizmoMode::SCALE) {
-                if (axis == 0) o.sx = clampf(o.sx + ddx * 2.f, 0.1f, 10.f);
-                else if (axis == 1) o.sy = clampf(o.sy + ddy * 2.f, 0.1f, 10.f);
-                else o.sz = clampf(o.sz + ddx * 2.f, 0.1f, 10.f);
+                if (axis == 0) o.sx = clampf(o.sx - ddx * scaleSpeed, 0.1f, 10.f);
+                else if (axis == 1) o.sy = clampf(o.sy + ddy * scaleSpeed, 0.1f, 10.f);
+                else o.sz = clampf(o.sz - ddx * scaleSpeed, 0.1f, 10.f);
             }
             break;
         }
