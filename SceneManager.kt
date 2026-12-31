@@ -23,12 +23,14 @@ class SceneManager(private val filesDir: String) {
 
     var selectedId: Int = -1
         private set
-    var tool: Tool = Tool.HAND
+
+    private var _tool: Tool = Tool.HAND
+    val tool: Tool get() = _tool
 
     fun selected(): SceneObject? = objects.firstOrNull { it.id == selectedId }
     fun select(id: Int) { selectedId = id }
     fun clearSelection() { selectedId = -1 }
-    fun setTool(t: Tool) { tool = t }
+    fun changeTool(t: Tool) { _tool = t }
 
     fun load() {
         val f = File(filesDir, "scene.json")
