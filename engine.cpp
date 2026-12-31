@@ -136,7 +136,14 @@ void Engine::cameraZoom(float scale) {
 }
 
 void Engine::pick(float x, float y) {
-    logf("pick at %.2f, %.2f (raycast will be added later)", x, y);
+    logf("pick at %.2f, %.2f (raycast to be added)", x, y);
+}
+
+void Engine::focusTarget(float x, float y, float z, float dist) {
+    std::lock_guard<std::mutex> lk(camMu_);
+    targetGoal_ = Vec3(x, y, z);
+    distGoal_ = clampf(dist, 1.5f, 100.f);
+    focusing_ = true;
 }
 
 void Engine::setOption(int id, float value) {
@@ -157,10 +164,20 @@ void Engine::update(double dt) {
         zoom = pendingZoom_; hz = hasZoom_;
         pendingZoom_ = 1.f; hasZoom_ = false;
     }
-    // Вращение БЕЗ инверсии: тянем вправо -> камера вращается вправо (yaw увеличивается)
     camYaw_ += odx;
     camPitch_ = clampf(camPitch_ + ody, -1.35f, 1.35f);
     if (hz) camDist_ = clampf(camDist_ / zoom, 1.5f, 100.0f);
+
+    if (focusing_) {
+        float k = 1.f - std::exp(-static_cast<float>(dt) * 8.f);
+        camTarget_ = lerp3(camTarget_, targetGoal_, k);
+        camDist_ = lerpf(camDist_, distGoal_, k);
+        if (length(camTarget_ - targetGoal_) < 0.01f && std::fabs(camDist_ - distGoal_) < 0.01f) {
+            camTarget_ = targetGoal_;
+            camDist_ = distGoal_;
+            focusing_ = false;
+        }
+    }
 
     simTime_ += dt;
 }
@@ -179,7 +196,7 @@ void Engine::buildScene(SceneParams& sp) {
     sp.vp = mul(proj, view);
     sp.cam = eye;
     sp.time = static_cast<float>(std::fmod(simTime_, 3600.0));
-    sp.bloomStrength = 0.0f; // без воды bloom не нужен, можно включить позже
+    sp.bloomStrength = 0.0f;
     sp.sharpen = 0.0f;
     sp.causticGain = 0.f;
     computeSkyOnly(0.40f, sp);
