@@ -18,23 +18,45 @@ double nowMs() {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void computeSkyOnly(float tod, SceneParams& sp) {
+void computeSky(float tod, SceneParams& sp) {
     float ang = (tod - 0.25f) * 2.0f * kPi;
     float elev = std::sin(ang);
     float dayF = smoothstepf(-0.08f, 0.22f, elev);
 
-    sp.sunAir = normalize(Vec3(std::cos(ang) * 0.85f, elev, std::cos(ang) * 0.35f));
-    sp.sunWater = sp.sunAir;
-    sp.sunCol = Vec3(1.0f, 0.95f, 0.86f) * (2.4f * dayF);
-    sp.ambCol = lerp3(Vec3(0.015f, 0.025f, 0.07f), Vec3(0.27f, 0.47f, 0.86f), dayF);
-    sp.scatter = Vec3(0.04f, 0.52f, 0.60f) * dayF;
-    sp.sigma = Vec3(0.30f, 0.070f, 0.045f);
+    sp.sunAir = normalize(Vec3(std::cos(ang) * 0.85f, std::max(elev, 0.15f), std::cos(ang) * 0.35f));
+    sp.sunCol = Vec3(1.0f, 0.95f, 0.86f) * (2.0f * dayF + 0.2f);
+    sp.ambCol = lerp3(Vec3(0.05f, 0.07f, 0.12f), Vec3(0.35f, 0.50f, 0.75f), dayF);
+    sp.skyZen = lerp3(Vec3(0.02f, 0.04f, 0.10f), Vec3(0.22f, 0.48f, 0.95f), dayF);
+    Vec3 hor = lerp3(Vec3(0.05f, 0.08f, 0.14f), Vec3(0.75f, 0.88f, 1.0f), dayF);
+    float sunset = (1.f - smoothstepf(0.05f, 0.35f, elev)) * dayF;
+    sp.skyHor = lerp3(hor, Vec3(1.1f, 0.55f, 0.30f), sunset * 0.6f);
+    sp.exposure = 1.0f;
+}
 
-    sp.skyZen = lerp3(Vec3(0.006f, 0.010f, 0.030f), Vec3(0.24f, 0.55f, 1.10f), dayF);
-    Vec3 hor = lerp3(Vec3(0.010f, 0.015f, 0.040f), Vec3(0.85f, 1.00f, 1.20f), dayF);
-    float sunset = (1.f - smoothstepf(0.05f, 0.40f, elev)) * dayF;
-    sp.skyHor = lerp3(hor, Vec3(1.2f, 0.55f, 0.30f), sunset * 0.7f);
-    sp.exposure = lerpf(1.9f, 1.0f, dayF);
+Mat4 makeModel(const SceneObj& o) {
+    Mat4 m = identity();
+    // scale
+    m.m[0] *= o.sx; m.m[1] *= o.sx; m.m[2] *= o.sx; m.m[3] *= o.sx;
+    m.m[4] *= o.sy; m.m[5] *= o.sy; m.m[6] *= o.sy; m.m[7] *= o.sy;
+    m.m[8] *= o.sz; m.m[9] *= o.sz; m.m[10] *= o.sz; m.m[11] *= o.sz;
+    // rotation Y
+    float cy = std::cos(o.ry), sy = std::sin(o.ry);
+    Mat4 ry = identity();
+    ry.m[0] = cy; ry.m[2] = -sy; ry.m[8] = sy; ry.m[10] = cy;
+    // rotation X
+    float cx = std::cos(o.rx), sx = std::sin(o.rx);
+    Mat4 rx = identity();
+    rx.m[5] = cx; rx.m[6] = sx; rx.m[9] = -sx; rx.m[10] = cx;
+    // rotation Z
+    float cz = std::cos(o.rz), sz = std::sin(o.rz);
+    Mat4 rz = identity();
+    rz.m[0] = cz; rz.m[1] = sz; rz.m[4] = -sz; rz.m[5] = cz;
+    Mat4 r = mul(rz, mul(rx, ry));
+    Mat4 sm = mul(r, m);
+    sm.m[12] = o.px;
+    sm.m[13] = o.py;
+    sm.m[14] = o.pz;
+    return sm;
 }
 
 }  // namespace
@@ -46,7 +68,7 @@ Engine& engine() {
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (Editor mode) init");
+    logf("BlueDrift Engine (Cube Editor) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -93,7 +115,6 @@ void Engine::destroyEgl() {
 }
 
 void Engine::createGl() {
-    logf("GL_RENDERER %s", reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
     safeMode_ = !renderer_.init(outW_, outH_);
 }
 
@@ -126,6 +147,7 @@ void Engine::cameraOrbit(float dx, float dy) {
     std::lock_guard<std::mutex> lk(camMu_);
     pendingOrbitDx_ += dx;
     pendingOrbitDy_ += dy;
+    focusing_ = false;
 }
 
 void Engine::cameraZoom(float scale) {
@@ -133,10 +155,11 @@ void Engine::cameraZoom(float scale) {
     std::lock_guard<std::mutex> lk(camMu_);
     pendingZoom_ *= scale;
     hasZoom_ = true;
+    focusing_ = false;
 }
 
 void Engine::pick(float x, float y) {
-    logf("pick at %.2f, %.2f (raycast to be added)", x, y);
+    logf("pick %.2f %.2f", x, y);
 }
 
 void Engine::focusTarget(float x, float y, float z, float dist) {
@@ -144,6 +167,12 @@ void Engine::focusTarget(float x, float y, float z, float dist) {
     targetGoal_ = Vec3(x, y, z);
     distGoal_ = clampf(dist, 1.5f, 100.f);
     focusing_ = true;
+}
+
+void Engine::setScene(const std::vector<SceneObj>& objs) {
+    std::lock_guard<std::mutex> lk(sceneMu_);
+    pendingScene_ = objs;
+    hasScene_ = true;
 }
 
 void Engine::setOption(int id, float value) {
@@ -179,6 +208,14 @@ void Engine::update(double dt) {
         }
     }
 
+    {
+        std::lock_guard<std::mutex> lk(sceneMu_);
+        if (hasScene_) {
+            currentScene_ = pendingScene_;
+            hasScene_ = false;
+        }
+    }
+
     simTime_ += dt;
 }
 
@@ -196,10 +233,7 @@ void Engine::buildScene(SceneParams& sp) {
     sp.vp = mul(proj, view);
     sp.cam = eye;
     sp.time = static_cast<float>(std::fmod(simTime_, 3600.0));
-    sp.bloomStrength = 0.0f;
-    sp.sharpen = 0.0f;
-    sp.causticGain = 0.f;
-    computeSkyOnly(0.40f, sp);
+    computeSky(0.40f, sp);
 }
 
 void Engine::recordStats(double cpuMs, double swapMs, int64_t ns) {
@@ -214,8 +248,6 @@ void Engine::recordStats(double cpuMs, double swapMs, int64_t ns) {
         cpuAvg_ = accCpu_ / accFrames_;
         swapAvg_ = accSwap_ / accFrames_;
         cpuMax_ = maxCpu_;
-        sceneW_ = renderer_.sceneW();
-        sceneH_ = renderer_.sceneH();
         draws_ = renderer_.drawCalls();
         tris_ = renderer_.triangles();
         accCpu_ = accSwap_ = maxCpu_ = 0;
@@ -233,7 +265,6 @@ void Engine::frame(int64_t ns) {
     lastRenderNs_ = ns;
     if (dt > 0.1) dt = 0.1;
 
-    double t0 = nowMs();
     if (safeMode_) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, outW_, outH_);
@@ -243,12 +274,18 @@ void Engine::frame(int64_t ns) {
         update(dt);
         SceneParams sp;
         buildScene(sp);
-        renderer_.render(sp, optRes_.load());
+
+        std::vector<CubeDraw> cubes;
+        for (const auto& o : currentScene_) {
+            if (!o.visible) continue;
+            CubeDraw cd;
+            cd.model = makeModel(o);
+            cubes.push_back(cd);
+        }
+        renderer_.render(sp, cubes, optRes_.load());
     }
-    double t1 = nowMs();
     if (!eglSwapBuffers(dpy_, surf_)) return;
-    double t2 = nowMs();
-    recordStats(t1 - t0, t2 - t1, ns);
+    recordStats(0, 0, ns);
 }
 
 std::string Engine::debugText() {
