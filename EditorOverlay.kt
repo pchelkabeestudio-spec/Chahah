@@ -62,7 +62,6 @@ class EditorOverlay(
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         // ---- LEFT: PROJECT ----
-        // OnTouchListener ловит касание в любом месте области (в т.ч. по пустому фону).
         val leftScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
             isClickable = true
@@ -70,7 +69,6 @@ class EditorOverlay(
             addView(projectList)
             setOnTouchListener { v, e ->
                 if (e.action == MotionEvent.ACTION_UP) {
-                    // если это был короткий тап (без скролла) — снимаем выделение
                     if (Math.abs(e.x - e.downX) < 20 && Math.abs(e.y - e.downY) < 20) {
                         scene.clearSelection()
                         clearFocus()
@@ -96,7 +94,7 @@ class EditorOverlay(
             topMargin = topBarHeight
         })
 
-        // ---- TOOLBAR: чёрные кнопки без подложки ----
+        // ---- TOOLBAR ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, 0)
