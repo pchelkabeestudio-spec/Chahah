@@ -78,6 +78,19 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 Native.setEditorState(sm.selectedId, mode)
             } catch (_: Throwable) {}
         }
+
+        fun pushEditorState() {
+            try {
+                val mode = when (sm.tool) {
+                    Tool.HAND -> 0
+                    Tool.MOVE -> 1
+                    Tool.ROTATE -> 2
+                    Tool.SCALE -> 3
+                }
+                Native.setEditorState(sm.selectedId, mode)
+            } catch (_: Throwable) {}
+        }
+
         pushScene()
 
         val root = FrameLayout(this)
@@ -88,11 +101,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val cam = CameraTouchView(this, { sm.tool }) {
             sm.clearSelection()
             overlay?.refresh()
-            pushScene()
+            pushEditorState()
         }
         root.addView(cam, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        val ov = EditorOverlay(this, sm) { pushScene() }
+        val ov = EditorOverlay(this, sm,
+            onSceneChanged = { pushScene() },
+            onToolChanged = { pushEditorState() }
+        )
         overlay = ov
         root.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
