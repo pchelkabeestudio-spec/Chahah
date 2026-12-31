@@ -195,18 +195,20 @@ void Engine::update(double dt) {
         }
     }
 
+    // Забираем новую сцену под мьютексом
     {
         std::lock_guard<std::mutex> lk(sceneMu_);
         if (hasScene_) { currentScene_ = pendingScene_; hasScene_ = false; }
     }
 
-    // Перетаскивание гизмо: двигаем выбранный объект (пока без точного raycast — просто по экранным осям)
+    // Применяем drag к выбранному объекту — ПОД sceneMu_
     float ddx, ddy;
     {
         std::lock_guard<std::mutex> lk(gizmoMu_);
         ddx = dragDx_; ddy = dragDy_; dragDx_ = dragDy_ = 0.f;
     }
-    if (selectedId_ >= 0 && (ddx != 0.f || ddy != 0.f)) {
+    if ((ddx != 0.f || ddy != 0.f) && selectedId_ >= 0) {
+        std::lock_guard<std::mutex> lk(sceneMu_);
         for (auto& o : currentScene_) {
             if (o.id != selectedId_) continue;
             float moveScale = camDist_ * 0.004f;
@@ -284,8 +286,15 @@ void Engine::frame(int64_t ns) {
         SceneParams sp;
         buildScene(sp);
 
+        // Копируем сцену под мьютексом, чтобы не гонять рендер по живым данным
+        std::vector<SceneObj> snapshot;
+        {
+            std::lock_guard<std::mutex> lk(sceneMu_);
+            snapshot = currentScene_;
+        }
+
         std::vector<CubeDraw> cubes;
-        for (const auto& o : currentScene_) {
+        for (const auto& o : snapshot) {
             if (!o.visible) continue;
             CubeDraw cd; cd.model = makeModel(o); cubes.push_back(cd);
         }
@@ -294,7 +303,7 @@ void Engine::frame(int64_t ns) {
         gz.mode = GizmoMode::NONE;
         gz.camPos = sp.cam;
         if (selectedId_ >= 0) {
-            for (const auto& o : currentScene_) {
+            for (const auto& o : snapshot) {
                 if (o.id == selectedId_) {
                     gz.mode = gizmoMode_;
                     gz.origin = Vec3(o.px, o.py, o.pz);
