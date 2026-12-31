@@ -30,15 +30,9 @@ class CameraTouchView(
     override fun onTouchEvent(e: MotionEvent): Boolean {
         gestureDetector.onTouchEvent(e)
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                lastX = e.x; lastY = e.y
-                isSingle = true; isMulti = false
-            }
+            MotionEvent.ACTION_DOWN -> { lastX = e.x; lastY = e.y; isSingle = true; isMulti = false }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (e.pointerCount == 2) {
-                    lastDist = dist(e)
-                    isSingle = false; isMulti = true
-                }
+                if (e.pointerCount == 2) { lastDist = dist(e); isSingle = false; isMulti = true }
             }
             MotionEvent.ACTION_MOVE -> {
                 if (e.pointerCount == 1 && isSingle) {
@@ -52,9 +46,7 @@ class CameraTouchView(
                     lastDist = d
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                isSingle = false; isMulti = false
-            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { isSingle = false; isMulti = false }
             MotionEvent.ACTION_POINTER_UP -> {
                 if (e.pointerCount - 1 == 1) {
                     isMulti = false; isSingle = true
