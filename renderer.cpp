@@ -1,75 +1,160 @@
 #include "renderer.h"
 
+#include <GLES3/gl3.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include "dlog.h"
-#include "shaders.h"
 
 namespace bd {
 namespace {
 
-inline void u1(const Program& p, UniformId id, float v) { if (p.loc[id] >= 0) glUniform1f(p.loc[id], v); }
-inline void u2(const Program& p, UniformId id, float a, float b) { if (p.loc[id] >= 0) glUniform2f(p.loc[id], a, b); }
-inline void u3(const Program& p, UniformId id, const Vec3& v) { if (p.loc[id] >= 0) glUniform3f(p.loc[id], v.x, v.y, v.z); }
-inline void u4(const Program& p, UniformId id, float a, float b, float c, float d) { if (p.loc[id] >= 0) glUniform4f(p.loc[id], a, b, c, d); }
-inline void u1i(const Program& p, UniformId id, int v) { if (p.loc[id] >= 0) glUniform1i(p.loc[id], v); }
-
-void texParams(GLenum minF, GLenum magF, GLenum wrap) {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(minF));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(magF));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(wrap));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(wrap));
+GLuint compileShader(GLenum type, const char* src) {
+    GLuint s = glCreateShader(type);
+    glShaderSource(s, 1, &src, nullptr);
+    glCompileShader(s);
+    GLint ok = 0;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[1024];
+        glGetShaderInfoLog(s, sizeof(log), nullptr, log);
+        logf("shader compile error: %s", log);
+        glDeleteShader(s);
+        return 0;
+    }
+    return s;
 }
+
+GLuint linkProgram(const char* vs, const char* fs) {
+    GLuint v = compileShader(GL_VERTEX_SHADER, vs);
+    GLuint f = compileShader(GL_FRAGMENT_SHADER, fs);
+    if (!v || !f) { if (v) glDeleteShader(v); if (f) glDeleteShader(f); return 0; }
+    GLuint p = glCreateProgram();
+    glAttachShader(p, v);
+    glAttachShader(p, f);
+    glLinkProgram(p);
+    GLint ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    glDeleteShader(v);
+    glDeleteShader(f);
+    if (!ok) {
+        char log[1024];
+        glGetProgramInfoLog(p, sizeof(log), nullptr, log);
+        logf("program link error: %s", log);
+        glDeleteProgram(p);
+        return 0;
+    }
+    return p;
+}
+
+const char* kSkyVS = R"GLSL(#version 300 es
+precision highp float;
+out vec2 vUV;
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    vUV = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+)GLSL";
+
+const char* kSkyFS = R"GLSL(#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform vec3 uSkyZen;
+uniform vec3 uSkyHor;
+uniform vec3 uSunDir;
+uniform float uTime;
+out vec4 fragColor;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p);
+    float a = hash(i); float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0)); float d = hash(i + vec2(1.0, 1.0));
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbm(vec2 p) {
+    float v = 0.0; float amp = 0.5;
+    for (int i = 0; i < 5; i++) { v += amp * noise(p); p *= 2.03; amp *= 0.5; }
+    return v;
+}
+void main() {
+    vec3 d = normalize(vec3(vUV * 2.0 - 1.0, 1.0));
+    float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 sky = mix(uSkyHor, uSkyZen, pow(h, 0.7));
+    if (d.y > 0.02) {
+        vec2 uv = d.xz / (d.y + 0.15);
+        float cl = fbm(uv * 1.3 + vec2(uTime * 0.01, 0.0));
+        cl = smoothstep(0.45, 0.78, cl);
+        float fade = smoothstep(0.02, 0.25, d.y);
+        sky = mix(sky, vec3(1.0), cl * fade * 0.85);
+    }
+    float s = max(dot(d, normalize(uSunDir)), 0.0);
+    sky += vec3(1.0, 0.95, 0.85) * (pow(s, 400.0) * 2.0 + pow(s, 8.0) * 0.15);
+    fragColor = vec4(sky, 1.0);
+}
+)GLSL";
+
+const char* kCubeVS = R"GLSL(#version 300 es
+precision highp float;
+uniform mat4 uVP;
+uniform mat4 uModel;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+out vec3 vNormal;
+out vec3 vWorld;
+void main() {
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vWorld = wp.xyz;
+    vNormal = mat3(uModel) * aNormal;
+    gl_Position = uVP * wp;
+}
+)GLSL";
+
+const char* kCubeFS = R"GLSL(#version 300 es
+precision highp float;
+in vec3 vNormal;
+in vec3 vWorld;
+uniform vec3 uCamPos;
+uniform vec3 uSunDir;
+out vec4 fragColor;
+void main() {
+    vec3 N = normalize(vNormal);
+    float ndl = max(dot(N, normalize(uSunDir)), 0.0);
+    vec3 col = vec3(0.8, 0.82, 0.85) * (0.25 + 0.75 * ndl);
+    float camLight = max(dot(N, normalize(uCamPos - vWorld)), 0.0) * 0.35;
+    col += vec3(1.0) * camLight;
+    fragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+}
+)GLSL";
 
 }  // namespace
 
 bool Renderer::init(int outW, int outH) {
     ready_ = false;
-    ShaderSet s = buildShaderSources();
-    bool ok = true;
-    ok &= buildProgram(sky_, "sky", s.skyVS.c_str(), s.skyFS.c_str());
-    ok &= buildProgram(cube_, "cube", s.cubeVS.c_str(), s.cubeFS.c_str());
-    ok &= buildProgram(bright_, "bright", s.fullscreenVS.c_str(), s.brightFS.c_str());
-    ok &= buildProgram(blur_, "blur", s.fullscreenVS.c_str(), s.blurFS.c_str());
-    ok &= buildProgram(post_, "post", s.fullscreenVS.c_str(), s.postFS.c_str());
-    if (!ok) {
-        logf("Renderer.init: shader build failed -> safe mode");
-        return false;
-    }
+    skyProg_ = linkProgram(kSkyVS, kSkyFS);
+    cubeProg_ = linkProgram(kCubeVS, kCubeFS);
+    if (!skyProg_ || !cubeProg_) return false;
+
     if (!createCubeMesh()) return false;
     if (!createTargets(outW, outH)) return false;
 
-    glUseProgram(bright_.id);
-    u1i(bright_, U_SCENETEX, 0);
-    glUseProgram(blur_.id);
-    u1i(blur_, U_SCENETEX, 0);
-    glUseProgram(post_.id);
-    u1i(post_, U_SCENETEX, 0);
-    u1i(post_, U_BLOOMTEX, 1);
-    glUseProgram(0);
-
     glGenVertexArrays(1, &emptyVao_);
     ready_ = true;
-    logf("Renderer ready: sky + cube, out %dx%d", outW_, outH_);
+    logf("Renderer ready: sky + cube");
     return true;
 }
 
 bool Renderer::createCubeMesh() {
     const float v[] = {
-        // +X
          0.5f,-0.5f,-0.5f,  1,0,0,   0.5f, 0.5f,-0.5f,  1,0,0,   0.5f, 0.5f, 0.5f,  1,0,0,   0.5f,-0.5f, 0.5f,  1,0,0,
-        // -X
         -0.5f,-0.5f, 0.5f, -1,0,0,  -0.5f, 0.5f, 0.5f, -1,0,0,  -0.5f, 0.5f,-0.5f, -1,0,0,  -0.5f,-0.5f,-0.5f, -1,0,0,
-        // +Y
         -0.5f, 0.5f,-0.5f,  0,1,0,  -0.5f, 0.5f, 0.5f,  0,1,0,   0.5f, 0.5f, 0.5f,  0,1,0,   0.5f, 0.5f,-0.5f,  0,1,0,
-        // -Y
         -0.5f,-0.5f, 0.5f,  0,-1,0, -0.5f,-0.5f,-0.5f,  0,-1,0,  0.5f,-0.5f,-0.5f,  0,-1,0,  0.5f,-0.5f, 0.5f,  0,-1,0,
-        // +Z
         -0.5f,-0.5f, 0.5f,  0,0,1,   0.5f,-0.5f, 0.5f,  0,0,1,   0.5f, 0.5f, 0.5f,  0,0,1,  -0.5f, 0.5f, 0.5f,  0,0,1,
-        // -Z
          0.5f,-0.5f,-0.5f,  0,0,-1, -0.5f,-0.5f,-0.5f,  0,0,-1, -0.5f, 0.5f,-0.5f,  0,0,-1,  0.5f, 0.5f,-0.5f,  0,0,-1
     };
     const uint16_t idx[] = {
@@ -90,7 +175,7 @@ bool Renderer::createCubeMesh() {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, cubeIbo_);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(idx), idx, GL_STATIC_DRAW);
     glBindVertexArray(0);
-    return !glCheck("cube mesh");
+    return true;
 }
 
 bool Renderer::createTargets(int w, int h) {
@@ -102,43 +187,29 @@ bool Renderer::createTargets(int w, int h) {
     glGenTextures(1, &sceneTex_);
     glGenRenderbuffers(1, &sceneDepth_);
     glGenFramebuffers(1, &sceneFbo_);
-
     glBindTexture(GL_TEXTURE_2D, sceneTex_);
-    texParams(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, outW_, outH_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glBindRenderbuffer(GL_RENDERBUFFER, sceneDepth_);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, outW_, outH_);
     glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo_);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneTex_, 0);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sceneDepth_);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        logf("FATAL: scene FBO incomplete");
-        return false;
-    }
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
 
-    glGenTextures(2, bloomTex_);
-    glGenFramebuffers(2, bloomFbo_);
-    for (int i = 0; i < 2; ++i) {
-        glBindTexture(GL_TEXTURE_2D, bloomTex_[i]);
-        texParams(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, bloomW_, bloomH_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[i]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloomTex_[i], 0);
-    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
-    return !glCheck("targets");
+    return true;
 }
 
 void Renderer::destroyTargets() {
     if (sceneFbo_) glDeleteFramebuffers(1, &sceneFbo_);
     if (sceneTex_) glDeleteTextures(1, &sceneTex_);
     if (sceneDepth_) glDeleteRenderbuffers(1, &sceneDepth_);
-    if (bloomFbo_[0]) glDeleteFramebuffers(2, bloomFbo_);
-    if (bloomTex_[0]) glDeleteTextures(2, bloomTex_);
     sceneFbo_ = sceneTex_ = sceneDepth_ = 0;
-    bloomFbo_[0] = bloomFbo_[1] = 0;
-    bloomTex_[0] = bloomTex_[1] = 0;
 }
 
 bool Renderer::resize(int outW, int outH) {
@@ -152,97 +223,59 @@ bool Renderer::resize(int outW, int outH) {
 
 void Renderer::shutdown() {
     destroyTargets();
-    sky_.destroy(); cube_.destroy();
-    bright_.destroy(); blur_.destroy(); post_.destroy();
+    if (skyProg_) glDeleteProgram(skyProg_);
+    if (cubeProg_) glDeleteProgram(cubeProg_);
     if (cubeVbo_) glDeleteBuffers(1, &cubeVbo_);
     if (cubeIbo_) glDeleteBuffers(1, &cubeIbo_);
     if (cubeVao_) glDeleteVertexArrays(1, &cubeVao_);
     if (emptyVao_) glDeleteVertexArrays(1, &emptyVao_);
+    skyProg_ = cubeProg_ = 0;
     cubeVbo_ = cubeIbo_ = cubeVao_ = emptyVao_ = 0;
     ready_ = false;
-}
-
-void Renderer::fullscreen() {
-    glBindVertexArray(emptyVao_);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    ++drawCalls_;
 }
 
 void Renderer::render(const SceneParams& sp, const std::vector<CubeDraw>& cubes, float resScale) {
     if (!ready_) return;
     drawCalls_ = 0;
     triangles_ = 0;
-    float sc = clampf(resScale, 0.4f, 1.0f);
-    sceneW_ = std::min(outW_, std::max(64, static_cast<int>(static_cast<float>(outW_) * sc) & ~1));
-    sceneH_ = std::min(outH_, std::max(64, static_cast<int>(static_cast<float>(outH_) * sc) & ~1));
-    const float uvx = static_cast<float>(sceneW_) / static_cast<float>(outW_);
-    const float uvy = static_cast<float>(sceneH_) / static_cast<float>(outH_);
 
     glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo_);
-    glViewport(0, 0, sceneW_, sceneH_);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
+    glViewport(0, 0, outW_, outH_);
     glClearColor(sp.skyHor.x, sp.skyHor.y, sp.skyHor.z, 1.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // --- SKY ---
+    // SKY
     glDisable(GL_DEPTH_TEST);
-    glUseProgram(sky_.id);
-    u3(sky_, U_SKY_ZEN, sp.skyZen);
-    u3(sky_, U_SKY_HOR, sp.skyHor);
-    u3(sky_, U_SUN_AIR, sp.sunAir);
-    u3(sky_, U_SUN_COL, sp.sunCol);
-    u1(sky_, U_TIME, sp.time);
-    fullscreen();
+    glUseProgram(skyProg_);
+    glUniform3f(glGetUniformLocation(skyProg_, "uSkyZen"), sp.skyZen.x, sp.skyZen.y, sp.skyZen.z);
+    glUniform3f(glGetUniformLocation(skyProg_, "uSkyHor"), sp.skyHor.x, sp.skyHor.y, sp.skyHor.z);
+    glUniform3f(glGetUniformLocation(skyProg_, "uSunDir"), sp.sunAir.x, sp.sunAir.y, sp.sunAir.z);
+    glUniform1f(glGetUniformLocation(skyProg_, "uTime"), sp.time);
+    glBindVertexArray(emptyVao_);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    ++drawCalls_;
 
-    // --- CUBES ---
+    // CUBES
     glEnable(GL_DEPTH_TEST);
-    glUseProgram(cube_.id);
-    glUniformMatrix4fv(cube_.loc[U_VP], 1, GL_FALSE, sp.vp.m);
-    u3(cube_, U_CAMPOS, sp.cam);
-    u3(cube_, U_SUN_AIR, sp.sunAir);
-    u3(cube_, U_SUN_COL, sp.sunCol);
-    u3(cube_, U_AMB_COL, sp.ambCol);
+    glUseProgram(cubeProg_);
+    glUniformMatrix4fv(glGetUniformLocation(cubeProg_, "uVP"), 1, GL_FALSE, sp.vp.m);
+    glUniform3f(glGetUniformLocation(cubeProg_, "uCamPos"), sp.cam.x, sp.cam.y, sp.cam.z);
+    glUniform3f(glGetUniformLocation(cubeProg_, "uSunDir"), sp.sunAir.x, sp.sunAir.y, sp.sunAir.z);
     glBindVertexArray(cubeVao_);
+    GLint modelLoc = glGetUniformLocation(cubeProg_, "uModel");
     for (const auto& c : cubes) {
-        glUniformMatrix4fv(cube_.loc[U_MODEL], 1, GL_FALSE, c.model.m);
+        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, c.model.m);
         glDrawElements(GL_TRIANGLES, cubeIndexCount_, GL_UNSIGNED_SHORT, nullptr);
         ++drawCalls_;
         triangles_ += cubeIndexCount_ / 3;
     }
 
-    // --- POST ---
+    // BLIT to screen
     glDisable(GL_DEPTH_TEST);
-    glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[0]);
-    glViewport(0, 0, bloomW_, bloomH_);
-    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, sceneTex_);
-    glUseProgram(bright_.id);
-    u4(bright_, U_TEXEL, 1.f / static_cast<float>(outW_), 1.f / static_cast<float>(outH_), uvx, uvy);
-    fullscreen();
-
-    glUseProgram(blur_.id);
-    glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[1]);
-    glBindTexture(GL_TEXTURE_2D, bloomTex_[0]);
-    u2(blur_, U_BLURDIR, 1.f / static_cast<float>(bloomW_), 0.f);
-    fullscreen();
-    glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo_[0]);
-    glBindTexture(GL_TEXTURE_2D, bloomTex_[1]);
-    u2(blur_, U_BLURDIR, 0.f, 1.f / static_cast<float>(bloomH_));
-    fullscreen();
-
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFbo_);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glBlitFramebuffer(0, 0, outW_, outH_, 0, 0, outW_, outH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, outW_, outH_);
-    glUseProgram(post_.id);
-    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, sceneTex_);
-    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, bloomTex_[0]);
-    u4(post_, U_TEXEL, 1.f / static_cast<float>(outW_), 1.f / static_cast<float>(outH_), uvx, uvy);
-    u4(post_, U_POST, 0.f, sp.exposure, 0.0f, 0.f);
-    u4(post_, U_RES, static_cast<float>(outW_), static_cast<float>(outH_), sp.time, 0.f);
-    fullscreen();
-
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 }  // namespace bd
