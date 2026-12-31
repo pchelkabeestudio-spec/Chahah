@@ -159,20 +159,16 @@ void main() {
 }
 )GLSL";
 
-// Хелпер: добавить треугольный «прут» (параллелепипед) из (0,0,0) в (dx,dy,dz)
 void addBar(std::vector<float>& v,
             float dx, float dy, float dz,
             float r, float g, float b, float thick) {
-    // найдём ортогональные оси
     float len = std::sqrt(dx*dx + dy*dy + dz*dz);
     if (len < 1e-5f) return;
     float ux = dx / len, uy = dy / len, uz = dz / len;
-    // v1 = перпендикуляр
     float vx = -uy, vy = ux, vz = 0.f;
     if (std::fabs(ux) > 0.9f) { vx = 0; vy = uz; vz = -uy; }
     float vl = std::sqrt(vx*vx + vy*vy + vz*vz);
     vx /= vl; vy /= vl; vz /= vl;
-    // w = u x v
     float wx = uy*vz - uz*vy;
     float wy = uz*vx - ux*vz;
     float wz = ux*vy - uy*vx;
@@ -187,19 +183,15 @@ void addBar(std::vector<float>& v,
         v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
     };
 
-    // 4 боковые грани, каждая = 2 треугольника
     for (int i = 0; i < 4; ++i) {
         int j = (i + 1) % 4;
-        // начало
         push(ox[i], oy[i], oz[i]);
         push(ox[j], oy[j], oz[j]);
         push(dx + ox[i], dy + oy[i], dz + oz[i]);
-        // второй треугольник
         push(ox[j], oy[j], oz[j]);
         push(dx + ox[j], dy + oy[j], dz + oz[j]);
         push(dx + ox[i], dy + oy[i], dz + oz[i]);
     }
-    // торцы (2 треугольника на каждый)
     push(ox[0], oy[0], oz[0]); push(ox[1], oy[1], oz[1]); push(ox[2], oy[2], oz[2]);
     push(ox[0], oy[0], oz[0]); push(ox[2], oy[2], oz[2]); push(ox[3], oy[3], oz[3]);
     push(dx+ox[0], dy+oy[0], dz+oz[0]); push(dx+ox[1], dy+oy[1], dz+oz[1]); push(dx+ox[2], dy+oy[2], dz+oz[2]);
@@ -221,7 +213,7 @@ bool Renderer::init(int outW, int outH) {
 
     glGenVertexArrays(1, &emptyVao_);
     ready_ = true;
-    logf("Renderer ready: sky + cube + gizmo (tris)");
+    logf("Renderer ready: sky + cube + gizmo");
     return true;
 }
 
@@ -258,17 +250,14 @@ bool Renderer::createCubeMesh() {
 bool Renderer::createGizmoMesh() {
     std::vector<float> v;
     const float thick = 0.05f;
-    // Оси: красная X, зелёная Y, синяя Z
     addBar(v, 1.0f, 0.0f, 0.0f, 1.0f, 0.15f, 0.15f, thick);
     addBar(v, 0.0f, 1.0f, 0.0f, 0.15f, 1.0f, 0.15f, thick);
     addBar(v, 0.0f, 0.0f, 1.0f, 0.15f, 0.25f, 1.0f, thick);
-    // Наконечники (стрелки) — увеличенные конусы через два бара
-    addBar(v, 0.12f, 0.0f, 0.0f, 1.0f, 0.15f, 0.15f, thick * 2.5f); // X tip
-    addBar(v, 0.0f, 0.12f, 0.0f, 0.15f, 1.0f, 0.15f, thick * 2.5f); // Y tip
-    addBar(v, 0.0f, 0.0f, 0.12f, 0.15f, 0.25f, 1.0f, thick * 2.5f); // Z tip
+    addBar(v, 0.12f, 0.0f, 0.0f, 1.0f, 0.15f, 0.15f, thick * 2.5f);
+    addBar(v, 0.0f, 0.12f, 0.0f, 0.15f, 1.0f, 0.15f, thick * 2.5f);
+    addBar(v, 0.0f, 0.0f, 0.12f, 0.15f, 0.25f, 1.0f, thick * 2.5f);
 
     gizmoTriCount_ = static_cast<int>(v.size() / 7);
-    gizmoLineCount_ = 0;
 
     glGenVertexArrays(1, &gizmoVao_);
     glBindVertexArray(gizmoVao_);
