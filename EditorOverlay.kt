@@ -20,7 +20,6 @@ class EditorOverlay(
 
     private val projectList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val inspectorBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-    private var selected: SceneObject? = null
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
@@ -39,7 +38,6 @@ class EditorOverlay(
             topBar.addView(b)
         }
         topBtn("+ CUBE") {
-            // смещаем каждый новый куб по X, чтобы они не слипались в (0,0,0)
             val x = scene.objects.size * 1.5f
             scene.addObject("Cube", "cube", x, 0f, 0f)
             onSceneChanged()
@@ -52,6 +50,12 @@ class EditorOverlay(
         val leftScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
             addView(projectList)
+            // клик по пустому месту в Project снимает выделение
+            setOnClickListener {
+                scene.clearSelection()
+                onSceneChanged()
+                refresh()
+            }
         }
         addView(leftScroll, LayoutParams(dp(180), LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP).apply {
             topMargin = dp(56)
@@ -84,12 +88,12 @@ class EditorOverlay(
         for (o in scene.objects) {
             val tv = TextView(context).apply {
                 text = "  " + o.name + " #" + o.id
-                setTextColor(if (selected?.id == o.id) Color.YELLOW else Color.WHITE)
+                setTextColor(if (scene.selectedId == o.id) Color.YELLOW else Color.WHITE)
                 textSize = 12f
                 setPadding(12, 14, 12, 14)
-                setBackgroundColor(if (selected?.id == o.id) 0xFF203040.toInt() else Color.TRANSPARENT)
+                setBackgroundColor(if (scene.selectedId == o.id) 0xFF203040.toInt() else Color.TRANSPARENT)
                 setOnClickListener {
-                    selected = o
+                    scene.select(o.id)
                     onSceneChanged()
                     refresh()
                 }
@@ -107,10 +111,10 @@ class EditorOverlay(
         }
         inspectorBox.addView(ititle)
 
-        val sel = selected
+        val sel = scene.selected()
         if (sel == null) {
             val tv = TextView(context).apply {
-                text = "Выбери объект слева"
+                text = "Ничего не выбрано.\nНажми на объект."
                 setTextColor(Color.LTGRAY)
                 setPadding(12, 12, 12, 12)
             }
@@ -138,7 +142,6 @@ class EditorOverlay(
             text = "УДАЛИТЬ"
             setOnClickListener {
                 scene.removeObject(sel.id)
-                selected = null
                 onSceneChanged()
                 refresh()
             }
