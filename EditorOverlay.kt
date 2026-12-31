@@ -28,11 +28,19 @@ class EditorOverlay(
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
-        // ---- TOP BAR ----
+        // ---- TOP BAR (клик по любому месту снимает выделение) ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
             setPadding(12, 10, 12, 10)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                scene.clearSelection()
+                clearFocus()
+                onSceneChanged()
+                refresh()
+            }
         }
         fun topBtn(text: String, action: () -> Unit) {
             val b = Button(ctx)
@@ -52,7 +60,7 @@ class EditorOverlay(
         topBtn("SAVE") { scene.save() }
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
-        // ---- LEFT: PROJECT ----
+        // ---- LEFT: PROJECT (клик по любому месту снимает выделение) ----
         val leftScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
             isClickable = true
@@ -80,11 +88,18 @@ class EditorOverlay(
             topMargin = topBarHeight
         })
 
-        // ---- TOOLBAR: чёрные кнопки без подложки, вплотную под topBar ----
+        // ---- TOOLBAR: чёрные кнопки без подложки, от края PROJECT ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, 0)
             gravity = Gravity.START
+            isClickable = true
+            setOnClickListener {
+                scene.clearSelection()
+                clearFocus()
+                onSceneChanged()
+                refresh()
+            }
         }
         fun toolBtn(t: Tool, label: String) {
             val b = Button(ctx)
@@ -95,7 +110,7 @@ class EditorOverlay(
             b.setTextColor(Color.WHITE)
             b.setOnClickListener {
                 scene.changeTool(t)
-                onSceneChanged()   // <-- ВАЖНО: сообщаем C++ о смене инструмента
+                onSceneChanged()
                 refresh()
             }
             toolButtons[t] = b
