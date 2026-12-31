@@ -14,6 +14,7 @@ object Native {
     external fun cameraOrbit(dx: Float, dy: Float)
     external fun cameraZoom(scale: Float)
     external fun pick(x: Float, y: Float)
+    external fun focusTarget(x: Float, y: Float, z: Float, dist: Float)
 
     external fun setOption(id: Int, value: Float)
     external fun getDebugText(): String
