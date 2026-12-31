@@ -7,6 +7,7 @@ import android.view.View
 
 class CameraTouchView(
     ctx: Context,
+    private val toolProvider: () -> Tool,
     private val onTap: () -> Unit
 ) : View(ctx) {
     private var lastX = 0f
@@ -43,7 +44,13 @@ class CameraTouchView(
                 if (e.pointerCount == 1 && isSingle) {
                     val dx = e.x - lastX
                     val dy = e.y - lastY
-                    Native.cameraOrbit(-dx * 0.006f, dy * 0.006f)
+                    val tool = toolProvider()
+                    if (tool == Tool.HAND) {
+                        Native.cameraOrbit(-dx * 0.006f, dy * 0.006f)
+                    } else {
+                        // MOVE / ROTATE / SCALE — тащим гизмо
+                        Native.dragGizmo(dx * 0.01f, dy * 0.01f)
+                    }
                     lastX = e.x; lastY = e.y
                 } else if (e.pointerCount == 2 && isMulti) {
                     val d = dist(e)
