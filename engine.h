@@ -6,11 +6,20 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "mathx.h"
 #include "renderer.h"
 
 namespace bd {
+
+struct SceneObj {
+    int id = 0;
+    float px = 0, py = 0, pz = 0;
+    float rx = 0, ry = 0, rz = 0;
+    float sx = 1, sy = 1, sz = 1;
+    int visible = 1;
+};
 
 class Engine {
 public:
@@ -23,7 +32,8 @@ public:
     void cameraOrbit(float dx, float dy);
     void cameraZoom(float scale);
     void pick(float x, float y);
-    void focusTarget(float x, float y, float z, float dist); // NEW: F-фокус
+    void focusTarget(float x, float y, float z, float dist);
+    void setScene(const std::vector<SceneObj>& objs);
 
     void setOption(int id, float value);
     std::string debugText();
@@ -45,15 +55,14 @@ private:
     bool eglReady_ = false;
     bool safeMode_ = false;
     int outW_ = 0, outH_ = 0;
-    int recreateTries_ = 0;
     Renderer renderer_;
 
     std::atomic<int> optFps_{60};
     std::atomic<float> optRes_{0.75f};
     std::atomic<int> optTod_{0};
 
-    float camYaw_ = 0.0f;
-    float camPitch_ = 0.25f;
+    float camYaw_ = 0.6f;
+    float camPitch_ = 0.35f;
     float camDist_ = 8.0f;
     Vec3 camTarget_ = Vec3(0.f, 0.f, 0.f);
     Vec3 targetGoal_ = Vec3(0.f, 0.f, 0.f);
@@ -64,6 +73,11 @@ private:
     float pendingOrbitDx_ = 0.f, pendingOrbitDy_ = 0.f, pendingZoom_ = 1.f;
     bool hasZoom_ = false;
 
+    std::mutex sceneMu_;
+    std::vector<SceneObj> pendingScene_;
+    bool hasScene_ = false;
+    std::vector<SceneObj> currentScene_;
+
     int64_t lastRenderNs_ = 0;
     double simTime_ = 0.0;
 
@@ -72,7 +86,7 @@ private:
     int accFrames_ = 0;
     int64_t statsStartNs_ = 0;
     double fps_ = 0, cpuAvg_ = 0, cpuMax_ = 0, swapAvg_ = 0;
-    int sceneW_ = 0, sceneH_ = 0, draws_ = 0, tris_ = 0;
+    int draws_ = 0, tris_ = 0;
 };
 
 Engine& engine();
