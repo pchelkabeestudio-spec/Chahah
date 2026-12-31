@@ -209,23 +209,26 @@ bool Renderer::createCubeMesh() {
 }
 
 bool Renderer::createGizmoMesh() {
-    std::vector<float> v;
+    std::vector<float> lines;
+    std::vector<float> tris;
     auto addLine = [&](float x1, float y1, float z1, float x2, float y2, float z2,
                        float r, float g, float b) {
-        v.insert(v.end(), {x1,y1,z1, r,g,b,1,  x2,y2,z2, r,g,b,1});
+        lines.insert(lines.end(), {x1,y1,z1, r,g,b,1,  x2,y2,z2, r,g,b,1});
     };
     auto addTri = [&](float x1,float y1,float z1, float x2,float y2,float z2, float x3,float y3,float z3,
                       float r,float g,float b) {
-        v.insert(v.end(), {x1,y1,z1, r,g,b,1,  x2,y2,z2, r,g,b,1,  x3,y3,z3, r,g,b,1});
+        tris.insert(tris.end(), {x1,y1,z1, r,g,b,1,  x2,y2,z2, r,g,b,1,  x3,y3,z3, r,g,b,1});
     };
+
+    // оси
     addLine(0,0,0, 1,0,0, 1,0.15f,0.15f);
     addLine(0,0,0, 0,1,0, 0.15f,1,0.15f);
     addLine(0,0,0, 0,0,1, 0.15f,0.25f,1);
-
+    // наконечники
     addTri(1.0f,0,0, 0.88f,0.06f,0, 0.88f,-0.06f,0, 1,0.15f,0.15f);
     addTri(0,1.0f,0, 0,0.88f,0.06f, 0,0.88f,-0.06f, 0.15f,1,0.15f);
     addTri(0,0,1.0f, 0.06f,0,0.88f, -0.06f,0,0.88f, 0.15f,0.25f,1);
-
+    // кольца (вращение)
     for (int i = 0; i < 16; ++i) {
         float a1 = i * (2.0f * 3.14159265f / 16.0f);
         float a2 = (i + 1) * (2.0f * 3.14159265f / 16.0f);
@@ -234,11 +237,18 @@ bool Renderer::createGizmoMesh() {
         addLine(cosf(a1), sinf(a1), 0, cosf(a2), sinf(a2), 0, 0.15f,0.25f,1);
     }
 
+    gizmoLineCount_ = static_cast<int>(lines.size() / 7);
+    gizmoTriCount_ = static_cast<int>(tris.size() / 7);
+
+    std::vector<float> all;
+    all.insert(all.end(), tris.begin(), tris.end());     // сначала треугольники
+    all.insert(all.end(), lines.begin(), lines.end());    // потом линии
+
     glGenVertexArrays(1, &gizmoVao_);
     glBindVertexArray(gizmoVao_);
     glGenBuffers(1, &gizmoVbo_);
     glBindBuffer(GL_ARRAY_BUFFER, gizmoVbo_);
-    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, all.size() * sizeof(float), all.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 7 * sizeof(float), nullptr);
     glEnableVertexAttribArray(1);
@@ -308,6 +318,8 @@ void Renderer::shutdown() {
 
 void Renderer::drawGizmo(const GizmoState& gz, const SceneParams& sp) {
     if (gz.mode == GizmoMode::NONE) return;
+    if (!gizmoVbo_ || !gizmoVao_ || !gizmoProg_) return;
+
     float dist = length(gz.camPos - gz.origin);
     float s = std::max(0.2f, dist * 0.15f);
 
@@ -320,17 +332,14 @@ void Renderer::drawGizmo(const GizmoState& gz, const SceneParams& sp) {
     Mat4 vp = mul(sp.vp, model);
 
     glUseProgram(gizmoProg_);
-    glUniformMatrix4fv(glGetUniformLocation(gizmoProg_, "uVP"), 1, GL_FALSE, vp.m);
+    GLint loc = glGetUniformLocation(gizmoProg_, "uVP");
+    if (loc >= 0) glUniformMatrix4fv(loc, 1, GL_FALSE, vp.m);
+
     glDisable(GL_DEPTH_TEST);
     glLineWidth(2.0f);
     glBindVertexArray(gizmoVao_);
-    GLint size = 0;
-    glBindBuffer(GL_ARRAY_BUFFER, gizmoVbo_);
-    glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &size);
-    int totalVerts = size / (7 * sizeof(float));
-    glDrawArrays(GL_LINES, 0, 6);
-    glDrawArrays(GL_TRIANGLES, 6, 9);
-    glDrawArrays(GL_LINES, 15, totalVerts - 15);
+    if (gizmoTriCount_ > 0) glDrawArrays(GL_TRIANGLES, 0, gizmoTriCount_);
+    if (gizmoLineCount_ > 0) glDrawArrays(GL_LINES, gizmoTriCount_, gizmoLineCount_);
     glEnable(GL_DEPTH_TEST);
 }
 
