@@ -34,6 +34,9 @@ public:
     void pick(float x, float y);
     void focusTarget(float x, float y, float z, float dist);
     void setScene(const std::vector<SceneObj>& objs);
+    void setGizmoMode(int mode);   // 0=none,1=move,2=rotate,3=scale
+    void setSelected(int id);
+    void dragGizmo(float dx, float dy); // dx,dy в нормализованных координатах экрана
 
     void setOption(int id, float value);
     std::string debugText();
@@ -77,6 +80,12 @@ private:
     std::vector<SceneObj> pendingScene_;
     bool hasScene_ = false;
     std::vector<SceneObj> currentScene_;
+
+    int selectedId_ = -1;
+    GizmoMode gizmoMode_ = GizmoMode::NONE;
+    int activeAxis_ = -1;
+    std::mutex gizmoMu_;
+    float dragDx_ = 0.f, dragDy_ = 0.f;
 
     int64_t lastRenderNs_ = 0;
     double simTime_ = 0.0;
