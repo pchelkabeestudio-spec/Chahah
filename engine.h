@@ -34,9 +34,9 @@ public:
     void pick(float x, float y);
     void focusTarget(float x, float y, float z, float dist);
     void setScene(const std::vector<SceneObj>& objs);
-    void setGizmoMode(int mode);   // 0=none,1=move,2=rotate,3=scale
+    void setGizmoMode(int mode);
     void setSelected(int id);
-    void dragGizmo(float dx, float dy); // dx,dy в нормализованных координатах экрана
+    void dragGizmo(float dx, float dy);
 
     void setOption(int id, float value);
     std::string debugText();
