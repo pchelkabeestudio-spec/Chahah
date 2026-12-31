@@ -1,4 +1,3 @@
-// jni_bridge.cpp - thin JNI layer. Kotlin class: com.bluedrift.game.Native (an `object`).
 #include <android/native_window_jni.h>
 #include <jni.h>
 
@@ -25,7 +24,6 @@ JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_init(JNIEnv* env, jobject,
 
 JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setSurface(JNIEnv* env, jobject, jobject surface) {
     ANativeWindow* w = ANativeWindow_fromSurface(env, surface);
-    if (!w) bd::logf("ANativeWindow_fromSurface returned null");
     bd::engine().setWindow(w);
 }
 
@@ -41,16 +39,16 @@ JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_frame(JNIEnv*, jobject, jl
     bd::engine().frame(static_cast<int64_t>(frameTimeNanos));
 }
 
-JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setMove(JNIEnv*, jobject, jfloat x, jfloat y) {
-    bd::engine().setMove(x, y);
+JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_cameraOrbit(JNIEnv*, jobject, jfloat dx, jfloat dy) {
+    bd::engine().cameraOrbit(dx, dy);
 }
 
-JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setVertical(JNIEnv*, jobject, jfloat v) {
-    bd::engine().setVertical(v);
+JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_cameraZoom(JNIEnv*, jobject, jfloat scale) {
+    bd::engine().cameraZoom(scale);
 }
 
-JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_addLook(JNIEnv*, jobject, jfloat dx, jfloat dy) {
-    bd::engine().addLook(dx, dy);
+JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_pick(JNIEnv*, jobject, jfloat x, jfloat y) {
+    bd::engine().pick(x, y);
 }
 
 JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setOption(JNIEnv*, jobject, jint id, jfloat value) {
