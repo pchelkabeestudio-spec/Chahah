@@ -27,6 +27,9 @@ class EditorOverlay(
     private val panelWidth = dp(180)
     private val topBarHeight = dp(56)
 
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
@@ -68,12 +71,18 @@ class EditorOverlay(
             isFocusable = true
             addView(projectList)
             setOnTouchListener { v, e ->
-                if (e.action == MotionEvent.ACTION_UP) {
-                    if (Math.abs(e.x - e.downX) < 20 && Math.abs(e.y - e.downY) < 20) {
-                        scene.clearSelection()
-                        clearFocus()
-                        onSceneChanged()
-                        refresh()
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        touchDownX = e.x
+                        touchDownY = e.y
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (Math.abs(e.x - touchDownX) < 20 && Math.abs(e.y - touchDownY) < 20) {
+                            scene.clearSelection()
+                            clearFocus()
+                            onSceneChanged()
+                            refresh()
+                        }
                     }
                 }
                 false
