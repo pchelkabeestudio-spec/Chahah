@@ -34,8 +34,7 @@ void computeSky(float tod, SceneParams& sp) {
     sp.sunCol = Vec3(1.0f, 0.95f, 0.86f) * (2.0f * dayF + 0.2f);
     sp.ambCol = lerp3(Vec3(0.05f, 0.07f, 0.12f), Vec3(0.35f, 0.50f, 0.75f), dayF);
     sp.skyZen = lerp3(Vec3(0.02f, 0.04f, 0.10f), Vec3(0.22f, 0.48f, 0.95f), dayF);
-    Vec3 hor = lerp3(Vec3(0.05f, 0.08f, 0.14f), Vec3(0.75f, 0.88f, 1.0f), dayF);
-    sp.skyHor = hor;
+    sp.skyHor = lerp3(Vec3(0.05f, 0.08f, 0.14f), Vec3(0.75f, 0.88f, 1.0f), dayF);
     sp.exposure = 1.0f;
 }
 
@@ -63,7 +62,7 @@ Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (Cube+Gizmo) init");
+    logf("BlueDrift Engine (Cube+Gizmo safe) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -160,8 +159,8 @@ void Engine::setGizmoMode(int mode) {
 void Engine::setSelected(int id) { selectedId_ = id; }
 
 void Engine::dragGizmo(float dx, float dy) {
-    std::lock_guard<std::mutex> lk(gizmoMu_);
-    dragDx_ += dx; dragDy_ += dy;
+    // Отключено для стабильности: таскание пальцем пока ничего не меняет
+    (void)dx; (void)dy;
 }
 
 void Engine::setOption(int id, float value) {
@@ -195,36 +194,9 @@ void Engine::update(double dt) {
         }
     }
 
-    // Забираем новую сцену под мьютексом
     {
         std::lock_guard<std::mutex> lk(sceneMu_);
         if (hasScene_) { currentScene_ = pendingScene_; hasScene_ = false; }
-    }
-
-    // Применяем drag к выбранному объекту — ПОД sceneMu_
-    float ddx, ddy;
-    {
-        std::lock_guard<std::mutex> lk(gizmoMu_);
-        ddx = dragDx_; ddy = dragDy_; dragDx_ = dragDy_ = 0.f;
-    }
-    if ((ddx != 0.f || ddy != 0.f) && selectedId_ >= 0) {
-        std::lock_guard<std::mutex> lk(sceneMu_);
-        for (auto& o : currentScene_) {
-            if (o.id != selectedId_) continue;
-            float moveScale = camDist_ * 0.004f;
-            if (gizmoMode_ == GizmoMode::MOVE) {
-                o.px += ddx * moveScale;
-                o.py -= ddy * moveScale;
-            } else if (gizmoMode_ == GizmoMode::ROTATE) {
-                o.ry += ddx * 0.02f;
-                o.rx += ddy * 0.02f;
-            } else if (gizmoMode_ == GizmoMode::SCALE) {
-                o.sx = clampf(o.sx + ddx * 0.01f, 0.1f, 10.f);
-                o.sy = clampf(o.sy + ddy * 0.01f, 0.1f, 10.f);
-                o.sz = clampf(o.sz + (ddx + ddy) * 0.005f, 0.1f, 10.f);
-            }
-            break;
-        }
     }
 
     simTime_ += dt;
@@ -286,7 +258,6 @@ void Engine::frame(int64_t ns) {
         SceneParams sp;
         buildScene(sp);
 
-        // Копируем сцену под мьютексом, чтобы не гонять рендер по живым данным
         std::vector<SceneObj> snapshot;
         {
             std::lock_guard<std::mutex> lk(sceneMu_);
