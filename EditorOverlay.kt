@@ -23,22 +23,22 @@ class EditorOverlay(
     private val toolButtons = mutableMapOf<Tool, Button>()
 
     private val panelWidth = dp(200)
-    private val topBarHeight = dp(56)
+    private val topBarHeight = dp(64)   // было 56 — вернули крупную верхнюю панель
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
-        // ---- TOP BAR ----
+        // ---- TOP BAR (крупная, как раньше) ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
-            setPadding(12, 10, 12, 10)
+            setPadding(12, 12, 12, 12)
         }
         fun topBtn(text: String, action: () -> Unit) {
             val b = Button(ctx)
             b.text = text
-            b.textSize = 11f
-            b.setPadding(16, 8, 16, 8)
+            b.textSize = 13f
+            b.setPadding(20, 12, 20, 12)
             b.setBackgroundColor(0xFF15202A.toInt())
             b.setTextColor(Color.WHITE)
             b.setOnClickListener { action(); refresh() }
@@ -82,7 +82,7 @@ class EditorOverlay(
             topMargin = topBarHeight
         })
 
-        // ---- TOOLBAR: только чёрные кнопки, БЕЗ подложки ----
+        // ---- TOOLBAR: старый крупный размер, чёрные, без подложки ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, 0)
@@ -91,8 +91,8 @@ class EditorOverlay(
         fun toolBtn(t: Tool, label: String) {
             val b = Button(ctx)
             b.text = label
-            b.textSize = 11f
-            b.setPadding(14, 8, 14, 8)
+            b.textSize = 12f
+            b.setPadding(18, 10, 18, 10)
             b.setBackgroundColor(0xFF000000.toInt())
             b.setTextColor(Color.WHITE)
             b.setOnClickListener {
