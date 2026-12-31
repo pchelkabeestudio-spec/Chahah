@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+enum class Tool { HAND, MOVE, ROTATE, SCALE }
+
 data class SceneObject(
     var id: Int,
     var name: String,
@@ -21,11 +23,12 @@ class SceneManager(private val filesDir: String) {
 
     var selectedId: Int = -1
         private set
+    var tool: Tool = Tool.HAND
 
     fun selected(): SceneObject? = objects.firstOrNull { it.id == selectedId }
-
     fun select(id: Int) { selectedId = id }
     fun clearSelection() { selectedId = -1 }
+    fun setTool(t: Tool) { tool = t }
 
     fun load() {
         val f = File(filesDir, "scene.json")
