@@ -22,14 +22,13 @@ class EditorOverlay(
     private val inspectorBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val toolButtons = mutableMapOf<Tool, Button>()
 
-    private val panelWidth = dp(200)   // ширина PROJECT и INSPECTOR
+    private val panelWidth = dp(200)
     private val topBarHeight = dp(56)
-    private val toolbarHeight = dp(48)
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
 
-        // ---- TOP BAR (кнопки сцены) ----
+        // ---- TOP BAR ----
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC101820.toInt())
@@ -40,6 +39,8 @@ class EditorOverlay(
             b.text = text
             b.textSize = 11f
             b.setPadding(16, 8, 16, 8)
+            b.setBackgroundColor(0xFF15202A.toInt())
+            b.setTextColor(Color.WHITE)
             b.setOnClickListener { action(); refresh() }
             topBar.addView(b)
         }
@@ -56,13 +57,18 @@ class EditorOverlay(
         // ---- LEFT: PROJECT ----
         val leftScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
+            isClickable = true
+            isFocusable = true
             addView(projectList)
+            setOnClickListener {
+                scene.clearSelection()
+                clearFocus()
+                onSceneChanged()
+                refresh()
+            }
         }
-        leftScroll.setOnClickListener {
-            scene.clearSelection()
-            onSceneChanged()
-            refresh()
-        }
+        projectList.isClickable = false
+        projectList.isFocusable = false
         addView(leftScroll, LayoutParams(panelWidth, LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP).apply {
             topMargin = topBarHeight
         })
@@ -76,18 +82,19 @@ class EditorOverlay(
             topMargin = topBarHeight
         })
 
-        // ---- TOOLBAR (между PROJECT и INSPECTOR) ----
+        // ---- TOOLBAR: только чёрные кнопки, БЕЗ подложки ----
         val toolbar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(0xCC101820.toInt())
-            setPadding(8, 4, 8, 4)
-            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            gravity = Gravity.START
         }
         fun toolBtn(t: Tool, label: String) {
             val b = Button(ctx)
             b.text = label
             b.textSize = 11f
-            b.setPadding(12, 6, 12, 6)
+            b.setPadding(14, 8, 14, 8)
+            b.setBackgroundColor(0xFF000000.toInt())
+            b.setTextColor(Color.WHITE)
             b.setOnClickListener {
                 scene.changeTool(t)
                 refresh()
@@ -99,10 +106,9 @@ class EditorOverlay(
         toolBtn(Tool.MOVE, "MOVE")
         toolBtn(Tool.ROTATE, "ROTATE")
         toolBtn(Tool.SCALE, "SCALE")
-        addView(toolbar, LayoutParams(LayoutParams.MATCH_PARENT, toolbarHeight, Gravity.TOP).apply {
-            topMargin = topBarHeight
+        addView(toolbar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+            topMargin = topBarHeight + dp(4)
             leftMargin = panelWidth
-            rightMargin = panelWidth
         })
 
         refresh()
@@ -111,6 +117,7 @@ class EditorOverlay(
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     fun refresh() {
+        clearFocus()
         projectList.removeAllViews()
         val title = TextView(context).apply {
             text = "PROJECT"
@@ -163,6 +170,8 @@ class EditorOverlay(
         } else {
             val focusBtn = Button(context).apply {
                 text = "FOCUS (F)"
+                setBackgroundColor(0xFF15202A.toInt())
+                setTextColor(Color.WHITE)
                 setOnClickListener { Native.focusTarget(sel.px, sel.py, sel.pz, 4f) }
             }
             inspectorBox.addView(focusBtn)
@@ -179,6 +188,8 @@ class EditorOverlay(
 
             val del = Button(context).apply {
                 text = "УДАЛИТЬ"
+                setBackgroundColor(0xFF15202A.toInt())
+                setTextColor(Color.WHITE)
                 setOnClickListener {
                     scene.removeObject(sel.id)
                     onSceneChanged()
@@ -189,7 +200,7 @@ class EditorOverlay(
         }
 
         for ((t, b) in toolButtons) {
-            b.setBackgroundColor(if (scene.tool == t) 0xFF2E6A3F.toInt() else 0xFF15202A.toInt())
+            b.setBackgroundColor(if (scene.tool == t) 0xFF2E6A3F.toInt() else 0xFF000000.toInt())
             b.setTextColor(Color.WHITE)
         }
     }
