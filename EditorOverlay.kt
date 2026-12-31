@@ -85,7 +85,7 @@ class EditorOverlay(
             b.textSize = 12f
             b.setPadding(18, 10, 18, 10)
             b.setOnClickListener {
-                scene.setTool(t)
+                scene.changeTool(t)
                 refresh()
             }
             toolButtons[t] = b
@@ -182,7 +182,6 @@ class EditorOverlay(
             inspectorBox.addView(del)
         }
 
-        // Подсветка выбранного инструмента
         for ((t, b) in toolButtons) {
             b.setBackgroundColor(if (scene.tool == t) 0xFF2E6A3F.toInt() else 0xFF15202A.toInt())
             b.setTextColor(Color.WHITE)
