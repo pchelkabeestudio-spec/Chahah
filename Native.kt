@@ -1,9 +1,7 @@
 package com.bluedrift.game
 
 object Native {
-    init {
-        System.loadLibrary("bluedrift")
-    }
+    init { System.loadLibrary("bluedrift") }
 
     external fun init(filesDir: String)
     external fun setSurface(surface: android.view.Surface)
@@ -16,6 +14,7 @@ object Native {
     external fun pick(x: Float, y: Float)
     external fun focusTarget(x: Float, y: Float, z: Float, dist: Float)
 
+    external fun setScene(floats: FloatArray)
     external fun setOption(id: Int, value: Float)
     external fun getDebugText(): String
     external fun getReport(): String
