@@ -65,16 +65,21 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         sm.load()
         scene = sm
 
+        val pushScene = {
+            try { Native.setScene(sm.toNativeArray()) } catch (_: Throwable) {}
+        }
+        pushScene()
+
         val root = FrameLayout(this)
         val surface = SurfaceView(this)
         surface.holder.addCallback(this)
         root.addView(surface, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // Камера: вращение и зум
         root.addView(CameraTouchView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // UI редактора поверх (если EditorOverlay.kt ещё не добавлен — закомментируй эту строку)
-        val overlay = EditorOverlay(this, sm) { /* TODO: отправить сцену в C++ */ }
+        val overlay = EditorOverlay(this, sm) {
+            pushScene()
+        }
         root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         setContentView(root)
@@ -91,13 +96,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private fun updateLoop() {
         val want = resumed && surfaceReady
         val c = choreographer ?: return
-        if (want && !looping) {
-            looping = true
-            c.postFrameCallback(frameCb)
-        } else if (!want && looping) {
-            looping = false
-            c.removeFrameCallback(frameCb)
-        }
+        if (want && !looping) { looping = true; c.postFrameCallback(frameCb) }
+        else if (!want && looping) { looping = false; c.removeFrameCallback(frameCb) }
     }
 
     override fun onResume() {
