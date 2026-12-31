@@ -160,14 +160,22 @@ void main() {
 )GLSL";
 
 void addBar(std::vector<float>& v,
-            float dx, float dy, float dz,
+            float x0, float y0, float z0,
+            float x1, float y1, float z1,
             float r, float g, float b, float thick) {
+    float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     float len = std::sqrt(dx*dx + dy*dy + dz*dz);
     if (len < 1e-5f) return;
     float ux = dx / len, uy = dy / len, uz = dz / len;
-    float vx = -uy, vy = ux, vz = 0.f;
-    if (std::fabs(ux) > 0.9f) { vx = 0; vy = uz; vz = -uy; }
+
+    float rx, ry, rz;
+    if (std::fabs(ux) > 0.9f) { rx = 0.f; ry = 1.f; rz = 0.f; }
+    else { rx = 1.f; ry = 0.f; rz = 0.f; }
+    float vx = uy*rz - uz*ry;
+    float vy = uz*rx - ux*rz;
+    float vz = ux*ry - uy*rx;
     float vl = std::sqrt(vx*vx + vy*vy + vz*vz);
+    if (vl < 1e-5f) return;
     vx /= vl; vy /= vl; vz /= vl;
     float wx = uy*vz - uz*vy;
     float wy = uz*vx - ux*vz;
@@ -185,17 +193,62 @@ void addBar(std::vector<float>& v,
 
     for (int i = 0; i < 4; ++i) {
         int j = (i + 1) % 4;
-        push(ox[i], oy[i], oz[i]);
-        push(ox[j], oy[j], oz[j]);
-        push(dx + ox[i], dy + oy[i], dz + oz[i]);
-        push(ox[j], oy[j], oz[j]);
-        push(dx + ox[j], dy + oy[j], dz + oz[j]);
-        push(dx + ox[i], dy + oy[i], dz + oz[i]);
+        push(x0+ox[i], y0+oy[i], z0+oz[i]);
+        push(x0+ox[j], y0+oy[j], z0+oz[j]);
+        push(x1+ox[i], y1+oy[i], z1+oz[i]);
+        push(x0+ox[j], y0+oy[j], z0+oz[j]);
+        push(x1+ox[j], y1+oy[j], z1+oz[j]);
+        push(x1+ox[i], y1+oy[i], z1+oz[i]);
     }
-    push(ox[0], oy[0], oz[0]); push(ox[1], oy[1], oz[1]); push(ox[2], oy[2], oz[2]);
-    push(ox[0], oy[0], oz[0]); push(ox[2], oy[2], oz[2]); push(ox[3], oy[3], oz[3]);
-    push(dx+ox[0], dy+oy[0], dz+oz[0]); push(dx+ox[1], dy+oy[1], dz+oz[1]); push(dx+ox[2], dy+oy[2], dz+oz[2]);
-    push(dx+ox[0], dy+oy[0], dz+oz[0]); push(dx+ox[2], dy+oy[2], dz+oz[2]); push(dx+ox[3], dy+oy[3], dz+oz[3]);
+    push(x0+ox[0], y0+oy[0], z0+oz[0]); push(x0+ox[1], y0+oy[1], z0+oz[1]); push(x0+ox[2], y0+oy[2], z0+oz[2]);
+    push(x0+ox[0], y0+oy[0], z0+oz[0]); push(x0+ox[2], y0+oy[2], z0+oz[2]); push(x0+ox[3], y0+oy[3], z0+oz[3]);
+    push(x1+ox[0], y1+oy[0], z1+oz[0]); push(x1+ox[1], y1+oy[1], z1+oz[1]); push(x1+ox[2], y1+oy[2], z1+oz[2]);
+    push(x1+ox[0], y1+oy[0], z1+oz[0]); push(x1+ox[2], y1+oy[2], z1+oz[2]); push(x1+ox[3], y1+oy[3], z1+oz[3]);
+}
+
+void addCube(std::vector<float>& v, float cx, float cy, float cz, float s, float r, float g, float b) {
+    float h = s * 0.5f;
+    // 6 граней, 2 треугольника каждая
+    auto tri = [&](float x1,float y1,float z1, float x2,float y2,float z2, float x3,float y3,float z3) {
+        v.push_back(x1); v.push_back(y1); v.push_back(z1); v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
+        v.push_back(x2); v.push_back(y2); v.push_back(z2); v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
+        v.push_back(x3); v.push_back(y3); v.push_back(z3); v.push_back(r); v.push_back(g); v.push_back(b); v.push_back(1.f);
+    };
+    // +X
+    tri(cx+h,cy-h,cz-h, cx+h,cy+h,cz-h, cx+h,cy+h,cz+h);
+    tri(cx+h,cy-h,cz-h, cx+h,cy+h,cz+h, cx+h,cy-h,cz+h);
+    // -X
+    tri(cx-h,cy-h,cz+h, cx-h,cy+h,cz+h, cx-h,cy+h,cz-h);
+    tri(cx-h,cy-h,cz+h, cx-h,cy+h,cz-h, cx-h,cy-h,cz-h);
+    // +Y
+    tri(cx-h,cy+h,cz-h, cx-h,cy+h,cz+h, cx+h,cy+h,cz+h);
+    tri(cx-h,cy+h,cz-h, cx+h,cy+h,cz+h, cx+h,cy+h,cz-h);
+    // -Y
+    tri(cx-h,cy-h,cz+h, cx-h,cy-h,cz-h, cx+h,cy-h,cz-h);
+    tri(cx-h,cy-h,cz+h, cx+h,cy-h,cz-h, cx+h,cy-h,cz+h);
+    // +Z
+    tri(cx-h,cy-h,cz+h, cx+h,cy-h,cz+h, cx+h,cy+h,cz+h);
+    tri(cx-h,cy-h,cz+h, cx+h,cy+h,cz+h, cx-h,cy+h,cz+h);
+    // -Z
+    tri(cx+h,cy-h,cz-h, cx-h,cy-h,cz-h, cx-h,cy+h,cz-h);
+    tri(cx+h,cy-h,cz-h, cx-h,cy+h,cz-h, cx+h,cy+h,cz-h);
+}
+
+void addRing(std::vector<float>& v, float radius, int segs, int axis, float r, float g, float b, float thick) {
+    // axis: 0 = YZ-плоскость (X-кольцо), 1 = XZ (Y-кольцо), 2 = XY (Z-кольцо)
+    const float twoPi = 6.28318530718f;
+    float prevX = 0, prevY = 0, prevZ = 0;
+    for (int i = 0; i <= segs; ++i) {
+        float a = twoPi * i / segs;
+        float c = std::cos(a) * radius;
+        float s = std::sin(a) * radius;
+        float x = 0, y = 0, z = 0;
+        if (axis == 0) { x = 0; y = c; z = s; }
+        else if (axis == 1) { x = c; y = 0; z = s; }
+        else { x = c; y = s; z = 0; }
+        if (i > 0) addBar(v, prevX, prevY, prevZ, x, y, z, r, g, b, thick);
+        prevX = x; prevY = y; prevZ = z;
+    }
 }
 
 }  // namespace
@@ -213,7 +266,7 @@ bool Renderer::init(int outW, int outH) {
 
     glGenVertexArrays(1, &emptyVao_);
     ready_ = true;
-    logf("Renderer ready: sky + cube + gizmo");
+    logf("Renderer ready: sky + cube + gizmo (move/rotate/scale)");
     return true;
 }
 
@@ -247,17 +300,41 @@ bool Renderer::createCubeMesh() {
     return true;
 }
 
+// Теперь createGizmoMesh создаёт всё сразу: MOVE-стрелки, ROTATE-кольца, SCALE-кубики.
+// drawGizmo выбирает нужную часть по счётчикам: moveStart.., rotateStart.., scaleStart..
 bool Renderer::createGizmoMesh() {
     std::vector<float> v;
-    const float thick = 0.05f;
-    addBar(v, 1.0f, 0.0f, 0.0f, 1.0f, 0.15f, 0.15f, thick);
-    addBar(v, 0.0f, 1.0f, 0.0f, 0.15f, 1.0f, 0.15f, thick);
-    addBar(v, 0.0f, 0.0f, 1.0f, 0.15f, 0.25f, 1.0f, thick);
-    addBar(v, 0.12f, 0.0f, 0.0f, 1.0f, 0.15f, 0.15f, thick * 2.5f);
-    addBar(v, 0.0f, 0.12f, 0.0f, 0.15f, 1.0f, 0.15f, thick * 2.5f);
-    addBar(v, 0.0f, 0.0f, 0.12f, 0.15f, 0.25f, 1.0f, thick * 2.5f);
+    const float thick = 0.06f;
 
-    gizmoTriCount_ = static_cast<int>(v.size() / 7);
+    // ---- MOVE: оси + стрелки ----
+    gizmoMoveStart_ = 0;
+    addBar(v, 0,0,0, 1.2f,0,0, 1.0f,0.1f,0.1f, thick);
+    addBar(v, 0,0,0, 0,1.2f,0, 0.1f,1.0f,0.1f, thick);
+    addBar(v, 0,0,0, 0,0,1.2f, 0.1f,0.2f,1.0f, thick);
+    // стрелки-конусы (утолщённые концы)
+    addBar(v, 1.0f,0,0, 1.25f,0,0, 1.0f,0.1f,0.1f, thick*3.f);
+    addBar(v, 0,1.0f,0, 0,1.25f,0, 0.1f,1.0f,0.1f, thick*3.f);
+    addBar(v, 0,0,1.0f, 0,0,1.25f, 0.1f,0.2f,1.0f, thick*3.f);
+    gizmoMoveCount_ = static_cast<int>(v.size() / 7);
+
+    // ---- ROTATE: три кольца ----
+    gizmoRotateStart_ = gizmoMoveCount_;
+    addRing(v, 1.0f, 48, 0, 1.0f,0.1f,0.1f, thick*0.7f);  // X-кольцо
+    addRing(v, 1.0f, 48, 1, 0.1f,1.0f,0.1f, thick*0.7f);  // Y-кольцо
+    addRing(v, 1.0f, 48, 2, 0.1f,0.2f,1.0f, thick*0.7f);  // Z-кольцо
+    gizmoRotateCount_ = static_cast<int>(v.size() / 7) - gizmoRotateStart_;
+
+    // ---- SCALE: оси + кубики ----
+    gizmoScaleStart_ = gizmoRotateStart_ + gizmoRotateCount_;
+    addBar(v, 0,0,0, 1.2f,0,0, 1.0f,0.1f,0.1f, thick);
+    addBar(v, 0,0,0, 0,1.2f,0, 0.1f,1.0f,0.1f, thick);
+    addBar(v, 0,0,0, 0,0,1.2f, 0.1f,0.2f,1.0f, thick);
+    addCube(v, 1.25f,0,0, 0.25f, 1.0f,0.1f,0.1f);
+    addCube(v, 0,1.25f,0, 0.25f, 0.1f,1.0f,0.1f);
+    addCube(v, 0,0,1.25f, 0.25f, 0.1f,0.2f,1.0f);
+    gizmoScaleCount_ = static_cast<int>(v.size() / 7) - gizmoScaleStart_;
+
+    gizmoTotalCount_ = static_cast<int>(v.size() / 7);
 
     glGenVertexArrays(1, &gizmoVao_);
     glBindVertexArray(gizmoVao_);
@@ -334,7 +411,7 @@ void Renderer::shutdown() {
 void Renderer::drawGizmo(const GizmoState& gz, const SceneParams& sp) {
     if (gz.mode == GizmoMode::NONE) return;
     if (!gizmoVbo_ || !gizmoVao_ || !gizmoProg_) return;
-    if (gizmoTriCount_ <= 0) return;
+    if (gizmoTotalCount_ <= 0) return;
 
     float dist = length(gz.camPos - gz.origin);
     float s = std::max(0.3f, dist * 0.25f);
@@ -353,7 +430,13 @@ void Renderer::drawGizmo(const GizmoState& gz, const SceneParams& sp) {
 
     glDisable(GL_DEPTH_TEST);
     glBindVertexArray(gizmoVao_);
-    glDrawArrays(GL_TRIANGLES, 0, gizmoTriCount_);
+    if (gz.mode == GizmoMode::MOVE) {
+        glDrawArrays(GL_TRIANGLES, gizmoMoveStart_, gizmoMoveCount_);
+    } else if (gz.mode == GizmoMode::ROTATE) {
+        glDrawArrays(GL_TRIANGLES, gizmoRotateStart_, gizmoRotateCount_);
+    } else if (gz.mode == GizmoMode::SCALE) {
+        glDrawArrays(GL_TRIANGLES, gizmoScaleStart_, gizmoScaleCount_);
+    }
     glEnable(GL_DEPTH_TEST);
 }
 
