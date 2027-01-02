@@ -1,5 +1,8 @@
 package com.bluedrift.game
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -27,13 +30,14 @@ class SceneManager(private val filesDir: String) {
     private var _tool: Tool = Tool.HAND
     val tool: Tool get() = _tool
 
+    val assetsDir: File = File(filesDir, "assets").apply { mkdirs() }
+
     fun selected(): SceneObject? = objects.firstOrNull { it.id == selectedId }
     fun select(id: Int) { selectedId = id }
     fun clearSelection() { selectedId = -1 }
     fun changeTool(t: Tool) { _tool = t }
 
     fun updateFromNative(arr: FloatArray) {
-        // формат: 11 float на объект
         val count = arr.size / 11
         if (count == 0) return
         for (i in 0 until count) {
@@ -104,6 +108,42 @@ class SceneManager(private val filesDir: String) {
         }
         return arr
     }
+
+    // ---------- ASSETS ----------
+
+    fun listAssets(): List<File> {
+        return assetsDir.listFiles()?.sortedBy { it.name } ?: emptyList()
+    }
+
+    fun importAsset(ctx: Context, uri: Uri): File? {
+        return try {
+            val name = displayName(ctx, uri) ?: "asset_${System.currentTimeMillis()}"
+            val dst = File(assetsDir, name)
+            ctx.contentResolver.openInputStream(uri)?.use { ins ->
+                dst.outputStream().use { outs -> ins.copyTo(outs) }
+            }
+            dst
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun deleteAsset(f: File) {
+        try { f.delete() } catch (_: Throwable) {}
+    }
+
+    private fun displayName(ctx: Context, uri: Uri): String? {
+        var name: String? = null
+        try {
+            ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && c.moveToFirst()) name = c.getString(idx)
+            }
+        } catch (_: Throwable) {}
+        return name
+    }
+
+    // ---------- undo/redo ----------
 
     private fun pushUndo() {
         undoStack.addLast(serialize())
