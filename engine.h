@@ -95,12 +95,10 @@ private:
     float touchLastNx_ = 0.f, touchLastNy_ = 0.f;
     float dragDx_ = 0.f, dragDy_ = 0.f;
 
-    // Для ROTATE: накопление угла на кольце
     float ringCenterX_ = 0.f, ringCenterY_ = 0.f;
     float prevAngle_ = 0.f, accumulated_ = 0.f;
     bool ringInit_ = false;
 
-    // Экранные направления осей (для проекции в MOVE/SCALE)
     Vec3 screenAxis_[3];
 
     int64_t lastRenderNs_ = 0;
