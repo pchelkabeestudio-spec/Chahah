@@ -41,6 +41,8 @@ public:
     void touchMove(float nx, float ny);
     void touchUp();
 
+    void getSceneArray(std::vector<float>& out);
+
     void setOption(int id, float value);
     std::string debugText();
 
