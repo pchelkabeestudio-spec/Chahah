@@ -87,7 +87,7 @@ Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (Gizmo axis raycast) init");
+    logf("BlueDrift Engine (Unity-like gizmo) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -183,13 +183,13 @@ void Engine::setGizmoMode(int mode) {
 
 void Engine::setSelected(int id) { selectedId_ = id; }
 
-void Engine::touchDown(float nx, float ny) {
+bool Engine::touchDown(float nx, float ny) {
     std::lock_guard<std::mutex> lk(gizmoMu_);
     activeAxis_ = -1;
     touchStartNx_ = touchLastNx_ = nx;
     touchStartNy_ = touchLastNy_ = ny;
 
-    if (selectedId_ < 0 || gizmoMode_ == GizmoMode::NONE) return;
+    if (selectedId_ < 0 || gizmoMode_ == GizmoMode::NONE) return false;
 
     SceneObj obj;
     bool found = false;
@@ -199,7 +199,7 @@ void Engine::touchDown(float nx, float ny) {
             if (o.id == selectedId_) { obj = o; found = true; break; }
         }
     }
-    if (!found) return;
+    if (!found) return false;
 
     float cp = std::cos(camPitch_), sp_ = std::sin(camPitch_);
     Vec3 dir(std::sin(camYaw_) * cp, sp_, std::cos(camYaw_) * cp);
@@ -217,7 +217,7 @@ void Engine::touchDown(float nx, float ny) {
     float s = std::max(0.3f, distCam * 0.25f);
 
     float ox, oy;
-    if (!projectToNdc(vp, origin, ox, oy)) return;
+    if (!projectToNdc(vp, origin, ox, oy)) return false;
 
     float endX[3][2];
     Vec3 axisEnd[3] = {
@@ -226,7 +226,7 @@ void Engine::touchDown(float nx, float ny) {
         origin + Vec3(0, 0, 1.3f * s)
     };
     for (int i = 0; i < 3; ++i) {
-        if (!projectToNdc(vp, axisEnd[i], endX[i][0], endX[i][1])) return;
+        if (!projectToNdc(vp, axisEnd[i], endX[i][0], endX[i][1])) return false;
     }
 
     float best = 1e9f;
@@ -241,11 +241,13 @@ void Engine::touchDown(float nx, float ny) {
         if (d < best) { best = d; bestAxis = i; }
     }
 
-    float threshold = 0.08f;
+    float threshold = 0.10f;
     if (best < threshold) {
         activeAxis_ = bestAxis;
         logf("activeAxis -> %d", activeAxis_);
+        return true;
     }
+    return false;
 }
 
 void Engine::touchMove(float nx, float ny) {
