@@ -1,6 +1,7 @@
 package com.bluedrift.game
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -126,6 +127,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         root.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         setContentView(root)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        overlay?.onActivityResult(requestCode, resultCode, data)
     }
 
     private fun hideSystemUi() {
