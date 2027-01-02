@@ -57,12 +57,13 @@ GLuint linkProgram(const char* vs, const char* fs) {
     return p;
 }
 
+// Скайбокс: теперь принимает vUV в [-1..1] и yaw/pitch камеры
 const char* kSkyVS = R"GLSL(#version 300 es
 precision highp float;
 out vec2 vUV;
 void main() {
     vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    vUV = p;
+    vUV = p * 2.0 - 1.0;
     gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }
 )GLSL";
@@ -74,7 +75,10 @@ uniform vec3 uSkyZen;
 uniform vec3 uSkyHor;
 uniform vec3 uSunDir;
 uniform float uTime;
+uniform float uYaw;
+uniform float uPitch;
 out vec4 fragColor;
+
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p);
@@ -89,17 +93,23 @@ float fbm(vec2 p) {
     return v;
 }
 void main() {
-    vec3 d = normalize(vec3(vUV * 2.0 - 1.0, 1.0));
-    float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+    // Направление луча из экрана
+    vec3 d = normalize(vec3(vUV, 1.0));
+    float cy = cos(uYaw), sy = sin(uYaw);
+    float cp = cos(uPitch), sp = sin(uPitch);
+    vec3 d1 = vec3(cy * d.x + sy * d.z, d.y, -sy * d.x + cy * d.z);
+    vec3 dir = vec3(d1.x, cp * d1.y + sp * d1.z, -sp * d1.y + cp * d1.z);
+
+    float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
     vec3 sky = mix(uSkyHor, uSkyZen, pow(h, 0.7));
-    if (d.y > 0.02) {
-        vec2 uv = d.xz / (d.y + 0.15);
+    if (dir.y > 0.02) {
+        vec2 uv = dir.xz / (dir.y + 0.15);
         float cl = fbm(uv * 1.3 + vec2(uTime * 0.01, 0.0));
         cl = smoothstep(0.45, 0.78, cl);
-        float fade = smoothstep(0.02, 0.25, d.y);
+        float fade = smoothstep(0.02, 0.25, dir.y);
         sky = mix(sky, vec3(1.0), cl * fade * 0.85);
     }
-    float s = max(dot(d, normalize(uSunDir)), 0.0);
+    float s = max(dot(dir, normalize(uSunDir)), 0.0);
     sky += vec3(1.0, 0.95, 0.85) * (pow(s, 400.0) * 2.0 + pow(s, 8.0) * 0.15);
     fragColor = vec4(sky, 1.0);
 }
@@ -206,7 +216,6 @@ void addBar(std::vector<float>& v,
     push(x1+ox[0], y1+oy[0], z1+oz[0]); push(x1+ox[2], y1+oy[2], z1+oz[2]); push(x1+ox[3], y1+oy[3], z1+oz[3]);
 }
 
-// Конус: вершина в (tx,ty,tz), основание — окружность радиуса baseR в плоскости, перпендикулярной (tx-x0,...)
 void addCone(std::vector<float>& v,
              float bx, float by, float bz,
              float tx, float ty, float tz,
@@ -249,7 +258,6 @@ void addCone(std::vector<float>& v,
         push(p1x, p1y, p1z);
         push(tx, ty, tz);
     }
-    // основание (диск из треугольников)
     for (int i = 0; i < segs; ++i) {
         float a0 = 6.28318530718f * i / segs;
         float a1 = 6.28318530718f * (i + 1) / segs;
@@ -317,7 +325,7 @@ bool Renderer::init(int outW, int outH) {
     if (!createTargets(outW, outH)) return false;
     glGenVertexArrays(1, &emptyVao_);
     ready_ = true;
-    logf("Renderer ready: sky + cube + gizmo (arrows/rings/cubes)");
+    logf("Renderer ready: sky (rot) + cube + gizmo");
     return true;
 }
 
@@ -355,7 +363,6 @@ bool Renderer::createGizmoMesh() {
     std::vector<float> v;
     const float thick = 0.06f;
 
-    // MOVE: оси + конусы-стрелки
     gizmoMoveStart_ = 0;
     addBar(v, 0,0,0, 1.0f,0,0, 1.0f,0.1f,0.1f, thick);
     addBar(v, 0,0,0, 0,1.0f,0, 0.1f,1.0f,0.1f, thick);
@@ -365,14 +372,12 @@ bool Renderer::createGizmoMesh() {
     addCone(v, 0,0,1.0f, 0,0,1.3f, 0.12f, 0.1f,0.2f,1.0f);
     gizmoMoveCount_ = static_cast<int>(v.size() / 7);
 
-    // ROTATE: 3 кольца
     gizmoRotateStart_ = gizmoMoveCount_;
     addRing(v, 1.0f, 48, 0, 1.0f,0.1f,0.1f, thick*0.7f);
     addRing(v, 1.0f, 48, 1, 0.1f,1.0f,0.1f, thick*0.7f);
     addRing(v, 1.0f, 48, 2, 0.1f,0.2f,1.0f, thick*0.7f);
     gizmoRotateCount_ = static_cast<int>(v.size() / 7) - gizmoRotateStart_;
 
-    // SCALE: оси + кубики
     gizmoScaleStart_ = gizmoRotateStart_ + gizmoRotateCount_;
     addBar(v, 0,0,0, 1.0f,0,0, 1.0f,0.1f,0.1f, thick);
     addBar(v, 0,0,0, 0,1.0f,0, 0.1f,1.0f,0.1f, thick);
@@ -504,6 +509,8 @@ void Renderer::render(const SceneParams& sp, const std::vector<CubeDraw>& cubes,
     glUniform3f(glGetUniformLocation(skyProg_, "uSkyHor"), sp.skyHor.x, sp.skyHor.y, sp.skyHor.z);
     glUniform3f(glGetUniformLocation(skyProg_, "uSunDir"), sp.sunAir.x, sp.sunAir.y, sp.sunAir.z);
     glUniform1f(glGetUniformLocation(skyProg_, "uTime"), sp.time);
+    glUniform1f(glGetUniformLocation(skyProg_, "uYaw"), sp.camYaw);
+    glUniform1f(glGetUniformLocation(skyProg_, "uPitch"), sp.camPitch);
     glBindVertexArray(emptyVao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     ++drawCalls_;
