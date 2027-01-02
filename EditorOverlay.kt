@@ -3,6 +3,7 @@ package com.bluedrift.game
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.text.InputType
@@ -13,6 +14,8 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -26,12 +29,16 @@ class EditorOverlay(
 
     private val projectList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val inspectorBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-    private val assetsBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    private val assetsGrid = GridLayout(ctx).apply {
+        columnCount = 3
+        alignmentMode = GridLayout.ALIGN_BOUNDS
+        useDefaultMargins = true
+    }
     private val toolButtons = mutableMapOf<Tool, Button>()
 
     private val panelWidth = dp(180)
     private val topBarHeight = dp(56)
-    private val assetsHeight = dp(140)
+    private val assetsHeight = dp(170)
     private var touchDownX = 0f
     private var touchDownY = 0f
 
@@ -135,14 +142,40 @@ class EditorOverlay(
             leftMargin = panelWidth
         })
 
-        // ---- BOTTOM: ASSETS ----
+        // ---- BOTTOM: ASSETS (сетка миниатюр) ----
         val assetsScroll = ScrollView(ctx).apply {
             setBackgroundColor(0xAA0A0F14.toInt())
-            addView(assetsBox)
+            addView(assetsGrid)
         }
         addView(assetsScroll, LayoutParams(LayoutParams.MATCH_PARENT, assetsHeight, Gravity.BOTTOM).apply {
             leftMargin = panelWidth
             rightMargin = panelWidth
+        })
+
+        // Заголовок ASSETS + "+"
+        val assetHeader = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(0xFF1A2630.toInt())
+            setPadding(8, 4, 8, 4)
+        }
+        val atv = TextView(ctx).apply {
+            text = "ASSETS"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val addBtn = Button(ctx).apply {
+            text = "+ ФАЙЛ"
+            textSize = 10f
+            setPadding(10, 4, 10, 4)
+            setOnClickListener { pickAsset() }
+        }
+        assetHeader.addView(atv)
+        assetHeader.addView(addBtn)
+        addView(assetHeader, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+            leftMargin = panelWidth
+            rightMargin = panelWidth
+            bottomMargin = assetsHeight - dp(28)
         })
 
         refresh()
@@ -152,6 +185,7 @@ class EditorOverlay(
 
     fun refresh() {
         clearFocus()
+
         // PROJECT
         projectList.removeAllViews()
         val title = TextView(context).apply {
@@ -231,62 +265,54 @@ class EditorOverlay(
             inspectorBox.addView(del)
         }
 
-        // ASSETS
-        assetsBox.removeAllViews()
-        val atitle = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(0xFF1A2630.toInt())
-            setPadding(8, 4, 8, 4)
-        }
-        val atv = TextView(context).apply {
-            text = "ASSETS"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val addBtn = Button(context).apply {
-            text = "+ ФАЙЛ"
-            textSize = 10f
-            setPadding(10, 4, 10, 4)
-            setOnClickListener { pickAsset() }
-        }
-        atitle.addView(atv)
-        atitle.addView(addBtn)
-        assetsBox.addView(atitle)
-
+        // ASSETS — сетка миниатюр
+        assetsGrid.removeAllViews()
         val files = scene.listAssets()
         if (files.isEmpty()) {
             val tv = TextView(context).apply {
                 text = "Папка assets пуста.\nНажми «+ ФАЙЛ», чтобы добавить."
                 setTextColor(Color.LTGRAY)
                 setTextSize(11f)
-                setPadding(12, 8, 12, 8)
+                setPadding(12, 12, 12, 12)
             }
-            assetsBox.addView(tv)
+            assetsGrid.addView(tv)
         } else {
             for (f in files) {
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(8, 6, 8, 6)
-                }
-                val nameTv = TextView(context).apply {
-                    text = f.name
-                    setTextColor(Color.WHITE)
-                    textSize = 11f
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                val delBtn = Button(context).apply {
-                    text = "X"
-                    textSize = 10f
-                    setPadding(8, 2, 8, 2)
-                    setOnClickListener {
-                        scene.deleteAsset(f)
-                        refresh()
+                val item = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(8, 8, 8, 8)
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    layoutParams = GridLayout.LayoutParams().apply {
+                        width = dp(64)
+                        height = ViewGroup.LayoutParams.WRAP_CONTENT
                     }
                 }
-                row.addView(nameTv)
-                row.addView(delBtn)
-                assetsBox.addView(row)
+                val img = ImageView(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(0xFF15202A.toInt())
+                    if (isImage(f.name)) {
+                        try {
+                            val bmp = BitmapFactory.decodeFile(f.absolutePath)
+                            if (bmp != null) setImageBitmap(bmp)
+                        } catch (_: Throwable) {}
+                    }
+                }
+                val name = TextView(context).apply {
+                    text = f.name
+                    setTextColor(Color.WHITE)
+                    textSize = 10f
+                    maxWidth = dp(64)
+                    gravity = Gravity.CENTER
+                }
+                item.addView(img)
+                item.addView(name)
+                item.setOnLongClickListener {
+                    scene.deleteAsset(f)
+                    refresh()
+                    true
+                }
+                assetsGrid.addView(item)
             }
         }
 
@@ -294,6 +320,11 @@ class EditorOverlay(
             b.setBackgroundColor(if (scene.tool == t) 0xFF2E6A3F.toInt() else 0xFF000000.toInt())
             b.setTextColor(Color.WHITE)
         }
+    }
+
+    private fun isImage(name: String): Boolean {
+        val n = name.lowercase()
+        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")
     }
 
     private fun pickAsset() {
