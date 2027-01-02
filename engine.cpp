@@ -87,7 +87,7 @@ Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (gizmo: move/scale proj, rotate accumulate) init");
+    logf("BlueDrift Engine (gizmo + sky rotates) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -258,7 +258,6 @@ bool Engine::touchDown(float nx, float ny) {
     float threshold = 0.10f;
     if (best < threshold) {
         activeAxis_ = bestAxis;
-        // Для ROTATE — начинаем накопление угла относительно центра кольца
         if (gizmoMode_ == GizmoMode::ROTATE) {
             ringCenterX_ = ox;
             ringCenterY_ = oy;
@@ -280,10 +279,8 @@ void Engine::touchMove(float nx, float ny) {
     if (activeAxis_ < 0) return;
 
     if (gizmoMode_ == GizmoMode::ROTATE && ringInit_) {
-        // Угол на кольце относительно его центра
         float cur = std::atan2(ny - ringCenterY_, nx - ringCenterX_);
         float d = cur - prevAngle_;
-        // Нормализация в [-π, π], чтобы не было скачка на 180°
         if (d >  kPi) d -= 2.0f * kPi;
         if (d < -kPi) d += 2.0f * kPi;
         accumulated_ += d;
@@ -357,12 +354,12 @@ void Engine::update(double dt) {
         for (auto& o : currentScene_) {
             if (o.id != selectedId_) continue;
             float distCam = length(Vec3(o.px, o.py, o.pz) - camTarget_) + 1.0f;
-            float moveSpeed = distCam * 0.15f;
-            float scaleSpeed = distCam * 0.12f;
-            float rotSpeed = distCam * 0.15f;   // zoom-зависимое вращение
+            float distFactor = distCam * distCam;
+            float moveSpeed  = distFactor * 1.2f;
+            float scaleSpeed = distFactor * 1.0f;
+            float rotSpeed   = distFactor * 1.0f;
 
             if (gizmoMode_ == GizmoMode::MOVE) {
-                // Проекция движения на экранное направление оси
                 Vec3 ax = saxes[axis];
                 float axLen = length(ax);
                 float proj = 0.f;
@@ -387,7 +384,6 @@ void Engine::update(double dt) {
                 else if (axis == 1) o.sy = clampf(o.sy + delta, 0.1f, 10.f);
                 else o.sz = clampf(o.sz + delta, 0.1f, 10.f);
             } else if (gizmoMode_ == GizmoMode::ROTATE) {
-                // Накопленный угол с кольца, скорость зависит от расстояния
                 float delta = accum * rotSpeed;
                 if (axis == 0) o.rx += delta;
                 else if (axis == 1) o.ry += delta;
@@ -414,6 +410,8 @@ void Engine::buildScene(SceneParams& sp) {
     sp.vp = mul(proj, view);
     sp.cam = eye;
     sp.time = static_cast<float>(std::fmod(simTime_, 3600.0));
+    sp.camYaw = camYaw_;
+    sp.camPitch = camPitch_;
     computeSky(0.40f, sp);
 }
 
