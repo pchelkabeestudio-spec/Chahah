@@ -87,7 +87,7 @@ Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (gizmo + sky rotates) init");
+    logf("BlueDrift Engine (gizmo fixed) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -241,6 +241,8 @@ bool Engine::touchDown(float nx, float ny) {
     };
     for (int i = 0; i < 3; ++i) {
         if (!projectToNdc(vp, axisEnd[i], endX[i][0], endX[i][1])) return false;
+        // Заполняем экранное направление оси (для проекции MOVE/SCALE)
+        screenAxis_[i] = Vec3(endX[i][0] - ox, endX[i][1] - oy, 0.f);
     }
 
     float best = 1e9f;
