@@ -16,6 +16,7 @@ class CameraTouchView(
     private var isSingle = false
     private var isMulti = false
     private var moved = false
+    private var hitGizmo = false
 
     private val gestureDetector = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -38,12 +39,15 @@ class CameraTouchView(
                 lastX = e.x; lastY = e.y
                 moved = false
                 isSingle = true; isMulti = false
-                if (toolProvider() != Tool.HAND) Native.touchDown(nx(e.x), ny(e.y))
+                hitGizmo = if (toolProvider() != Tool.HAND)
+                    Native.touchDown(nx(e.x), ny(e.y))
+                else false
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (e.pointerCount == 2) {
                     lastDist = dist(e)
                     isSingle = false; isMulti = true
+                    hitGizmo = false
                     Native.touchUp()
                 }
             }
@@ -52,10 +56,11 @@ class CameraTouchView(
                     val dx = e.x - lastX
                     val dy = e.y - lastY
                     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true
-                    // Камера вращается ВСЕГДА, независимо от инструмента
-                    Native.cameraOrbit(-dx * 0.006f, dy * 0.006f)
-                    // А если инструмент не HAND — также сообщаем гизо
-                    if (toolProvider() != Tool.HAND) Native.touchMove(nx(e.x), ny(e.y))
+                    if (hitGizmo) {
+                        Native.touchMove(nx(e.x), ny(e.y))
+                    } else {
+                        Native.cameraOrbit(-dx * 0.006f, dy * 0.006f)
+                    }
                     lastX = e.x; lastY = e.y
                 } else if (e.pointerCount == 2 && isMulti) {
                     val d = dist(e)
@@ -64,7 +69,8 @@ class CameraTouchView(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (toolProvider() != Tool.HAND) Native.touchUp()
+                if (hitGizmo) Native.touchUp()
+                hitGizmo = false
                 isSingle = false; isMulti = false
             }
             MotionEvent.ACTION_POINTER_UP -> {
