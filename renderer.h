@@ -12,6 +12,10 @@ struct SceneParams {
     Vec3 sunAir, sunCol, ambCol;
     Vec3 skyZen, skyHor;
     float exposure = 1.0f;
+
+    // Для вращения скайбокса вместе с камерой
+    float camYaw = 0.f;
+    float camPitch = 0.f;
 };
 
 struct CubeDraw {
