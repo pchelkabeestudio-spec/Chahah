@@ -20,6 +20,7 @@ object Native {
     external fun touchDown(nx: Float, ny: Float): Boolean
     external fun touchMove(nx: Float, ny: Float)
     external fun touchUp()
+    external fun getScene(): FloatArray
 
     external fun setOption(id: Int, value: Float)
     external fun getDebugText(): String
