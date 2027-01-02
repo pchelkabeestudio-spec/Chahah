@@ -17,7 +17,7 @@ object Native {
     external fun setScene(floats: FloatArray)
     external fun setEditorState(selectedId: Int, mode: Int)
 
-    external fun touchDown(nx: Float, ny: Float)
+    external fun touchDown(nx: Float, ny: Float): Boolean
     external fun touchMove(nx: Float, ny: Float)
     external fun touchUp()
 
