@@ -57,7 +57,6 @@ GLuint linkProgram(const char* vs, const char* fs) {
     return p;
 }
 
-// Скайбокс: теперь принимает vUV в [-1..1] и yaw/pitch камеры
 const char* kSkyVS = R"GLSL(#version 300 es
 precision highp float;
 out vec2 vUV;
@@ -93,7 +92,6 @@ float fbm(vec2 p) {
     return v;
 }
 void main() {
-    // Направление луча из экрана
     vec3 d = normalize(vec3(vUV, 1.0));
     float cy = cos(uYaw), sy = sin(uYaw);
     float cp = cos(uPitch), sp = sin(uPitch);
