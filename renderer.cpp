@@ -74,8 +74,9 @@ uniform vec3 uSkyZen;
 uniform vec3 uSkyHor;
 uniform vec3 uSunDir;
 uniform float uTime;
-uniform float uYaw;
-uniform float uPitch;
+uniform vec3 uCamRight;
+uniform vec3 uCamUp;
+uniform vec3 uCamFwd;
 out vec4 fragColor;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -92,11 +93,8 @@ float fbm(vec2 p) {
     return v;
 }
 void main() {
-    vec3 d = normalize(vec3(vUV, 1.0));
-    float cy = cos(uYaw), sy = sin(uYaw);
-    float cp = cos(uPitch), sp = sin(uPitch);
-    vec3 d1 = vec3(cy * d.x + sy * d.z, d.y, -sy * d.x + cy * d.z);
-    vec3 dir = vec3(d1.x, cp * d1.y + sp * d1.z, -sp * d1.y + cp * d1.z);
+    // Строго по камере, без наклона
+    vec3 dir = normalize(uCamFwd + uCamRight * vUV.x + uCamUp * vUV.y);
 
     float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
     vec3 sky = mix(uSkyHor, uSkyZen, pow(h, 0.7));
@@ -323,7 +321,7 @@ bool Renderer::init(int outW, int outH) {
     if (!createTargets(outW, outH)) return false;
     glGenVertexArrays(1, &emptyVao_);
     ready_ = true;
-    logf("Renderer ready: sky (rot) + cube + gizmo");
+    logf("Renderer ready: sky (camera-space) + cube + gizmo");
     return true;
 }
 
@@ -507,8 +505,9 @@ void Renderer::render(const SceneParams& sp, const std::vector<CubeDraw>& cubes,
     glUniform3f(glGetUniformLocation(skyProg_, "uSkyHor"), sp.skyHor.x, sp.skyHor.y, sp.skyHor.z);
     glUniform3f(glGetUniformLocation(skyProg_, "uSunDir"), sp.sunAir.x, sp.sunAir.y, sp.sunAir.z);
     glUniform1f(glGetUniformLocation(skyProg_, "uTime"), sp.time);
-    glUniform1f(glGetUniformLocation(skyProg_, "uYaw"), sp.camYaw);
-    glUniform1f(glGetUniformLocation(skyProg_, "uPitch"), sp.camPitch);
+    glUniform3f(glGetUniformLocation(skyProg_, "uCamRight"), sp.camRight.x, sp.camRight.y, sp.camRight.z);
+    glUniform3f(glGetUniformLocation(skyProg_, "uCamUp"), sp.camUp.x, sp.camUp.y, sp.camUp.z);
+    glUniform3f(glGetUniformLocation(skyProg_, "uCamFwd"), sp.camFwd.x, sp.camFwd.y, sp.camFwd.z);
     glBindVertexArray(emptyVao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     ++drawCalls_;
