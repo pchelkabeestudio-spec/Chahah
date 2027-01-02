@@ -32,6 +32,26 @@ class SceneManager(private val filesDir: String) {
     fun clearSelection() { selectedId = -1 }
     fun changeTool(t: Tool) { _tool = t }
 
+    fun updateFromNative(arr: FloatArray) {
+        // формат: 11 float на объект
+        val count = arr.size / 11
+        if (count == 0) return
+        for (i in 0 until count) {
+            val base = i * 11
+            val id = arr[base].toInt()
+            val o = objects.firstOrNull { it.id == id } ?: continue
+            o.px = arr[base + 1]
+            o.py = arr[base + 2]
+            o.pz = arr[base + 3]
+            o.rx = arr[base + 4]
+            o.ry = arr[base + 5]
+            o.rz = arr[base + 6]
+            o.sx = arr[base + 7]
+            o.sy = arr[base + 8]
+            o.sz = arr[base + 9]
+        }
+    }
+
     fun load() {
         val f = File(filesDir, "scene.json")
         if (!f.exists()) {
