@@ -37,7 +37,7 @@ public:
     void setGizmoMode(int mode);
     void setSelected(int id);
 
-    void touchDown(float nx, float ny);
+    bool touchDown(float nx, float ny);
     void touchMove(float nx, float ny);
     void touchUp();
 
@@ -87,9 +87,8 @@ private:
     int selectedId_ = -1;
     GizmoMode gizmoMode_ = GizmoMode::NONE;
 
-    // Gizmo touch state
     std::mutex gizmoMu_;
-    int activeAxis_ = -1;          // 0=X,1=Y,2=Z, -1=none
+    int activeAxis_ = -1;
     float touchStartNx_ = 0.f, touchStartNy_ = 0.f;
     float touchLastNx_ = 0.f, touchLastNy_ = 0.f;
     float dragDx_ = 0.f, dragDy_ = 0.f;
