@@ -87,7 +87,7 @@ Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (gizmo fixed) init");
+    logf("BlueDrift Engine (gizmo + sky fixed) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -241,7 +241,6 @@ bool Engine::touchDown(float nx, float ny) {
     };
     for (int i = 0; i < 3; ++i) {
         if (!projectToNdc(vp, axisEnd[i], endX[i][0], endX[i][1])) return false;
-        // Заполняем экранное направление оси (для проекции MOVE/SCALE)
         screenAxis_[i] = Vec3(endX[i][0] - ox, endX[i][1] - oy, 0.f);
     }
 
@@ -352,14 +351,19 @@ void Engine::update(double dt) {
     }
 
     if (axis >= 0 && selectedId_ >= 0 && gizmoMode_ != GizmoMode::NONE) {
+        // Реальная позиция камеры (для скорости от расстояния)
+        float cp = std::cos(camPitch_), sp_ = std::sin(camPitch_);
+        Vec3 dir(std::sin(camYaw_) * cp, sp_, std::cos(camYaw_) * cp);
+        Vec3 eye = camTarget_ + dir * camDist_;
+
         std::lock_guard<std::mutex> lk(sceneMu_);
         for (auto& o : currentScene_) {
             if (o.id != selectedId_) continue;
-            float distCam = length(Vec3(o.px, o.py, o.pz) - camTarget_) + 1.0f;
+            float distCam = length(eye - Vec3(o.px, o.py, o.pz)) + 1.0f;
             float distFactor = distCam * distCam;
-            float moveSpeed  = distFactor * 1.2f;
-            float scaleSpeed = distFactor * 1.0f;
-            float rotSpeed   = distFactor * 1.0f;
+            float moveSpeed  = distFactor * 0.5f;
+            float scaleSpeed = distFactor * 0.5f;
+            float rotSpeed   = distFactor * 0.5f;
 
             if (gizmoMode_ == GizmoMode::MOVE) {
                 Vec3 ax = saxes[axis];
@@ -382,9 +386,9 @@ void Engine::update(double dt) {
                     proj = dot(Vec3(ddx, ddy, 0.f), n) * axLen;
                 }
                 float delta = proj * scaleSpeed;
-                if (axis == 0) o.sx = clampf(o.sx + delta, 0.1f, 10.f);
-                else if (axis == 1) o.sy = clampf(o.sy + delta, 0.1f, 10.f);
-                else o.sz = clampf(o.sz + delta, 0.1f, 10.f);
+                if (axis == 0) o.sx = clampf(o.sx + delta, 0.05f, 1000.f);
+                else if (axis == 1) o.sy = clampf(o.sy + delta, 0.05f, 1000.f);
+                else o.sz = clampf(o.sz + delta, 0.05f, 1000.f);
             } else if (gizmoMode_ == GizmoMode::ROTATE) {
                 float delta = accum * rotSpeed;
                 if (axis == 0) o.rx += delta;
@@ -412,8 +416,12 @@ void Engine::buildScene(SceneParams& sp) {
     sp.vp = mul(proj, view);
     sp.cam = eye;
     sp.time = static_cast<float>(std::fmod(simTime_, 3600.0));
-    sp.camYaw = camYaw_;
-    sp.camPitch = camPitch_;
+
+    // Для скайбокса — направления камеры
+    sp.camFwd = fwd;
+    sp.camRight = normalize(cross(fwd, up));
+    sp.camUp = cross(sp.camRight, fwd);
+
     computeSky(0.40f, sp);
 }
 
