@@ -87,7 +87,7 @@ Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (Unity-like gizmo) init");
+    logf("BlueDrift Engine (gizmo axis projection) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -196,11 +196,44 @@ void Engine::getSceneArray(std::vector<float>& out) {
     }
 }
 
+// Экранное направление осей (в NDC) для выбранного объекта
+void Engine::computeGizmoScreenAxes(const SceneObj& o, Vec3 screenAxis[3], float& scaleOut) {
+    float cp = std::cos(camPitch_), sp_ = std::sin(camPitch_);
+    Vec3 dir(std::sin(camYaw_) * cp, sp_, std::cos(camYaw_) * cp);
+    Vec3 eye = camTarget_ + dir * camDist_;
+    Vec3 fwd = normalize(camTarget_ - eye);
+    Vec3 up = Vec3(0.f, 1.f, 0.f);
+    float fov = 60.f * kPi / 180.f;
+    float aspect = outH_ > 0 ? static_cast<float>(outW_) / static_cast<float>(outH_) : 1.78f;
+    Mat4 proj = perspective(fov, aspect, 0.1f, 500.f);
+    Mat4 view = lookAt(eye, fwd, up);
+    Mat4 vp = mul(proj, view);
+
+    Vec3 origin(o.px, o.py, o.pz);
+    float distCam = length(eye - origin);
+    float s = std::max(0.3f, distCam * 0.25f);
+    scaleOut = s;
+
+    float ox, oy;
+    projectToNdc(vp, origin, ox, oy);
+    Vec3 ends[3] = {
+        origin + Vec3(1.3f * s, 0, 0),
+        origin + Vec3(0, 1.3f * s, 0),
+        origin + Vec3(0, 0, 1.3f * s)
+    };
+    for (int i = 0; i < 3; ++i) {
+        float ex, ey;
+        projectToNdc(vp, ends[i], ex, ey);
+        screenAxis[i] = Vec3(ex - ox, ey - oy, 0.f);
+    }
+}
+
 bool Engine::touchDown(float nx, float ny) {
     std::lock_guard<std::mutex> lk(gizmoMu_);
     activeAxis_ = -1;
     touchStartNx_ = touchLastNx_ = nx;
     touchStartNy_ = touchLastNy_ = ny;
+    ringInit_ = false;
 
     if (selectedId_ < 0 || gizmoMode_ == GizmoMode::NONE) return false;
 
@@ -214,6 +247,9 @@ bool Engine::touchDown(float nx, float ny) {
     }
     if (!found) return false;
 
+    float s;
+    computeGizmoScreenAxes(obj, screenAxis_, s);
+
     float cp = std::cos(camPitch_), sp_ = std::sin(camPitch_);
     Vec3 dir(std::sin(camYaw_) * cp, sp_, std::cos(camYaw_) * cp);
     Vec3 eye = camTarget_ + dir * camDist_;
@@ -226,9 +262,6 @@ bool Engine::touchDown(float nx, float ny) {
     Mat4 vp = mul(proj, view);
 
     Vec3 origin(obj.px, obj.py, obj.pz);
-    float distCam = length(eye - origin);
-    float s = std::max(0.3f, distCam * 0.25f);
-
     float ox, oy;
     if (!projectToNdc(vp, origin, ox, oy)) return false;
 
@@ -276,6 +309,7 @@ void Engine::touchMove(float nx, float ny) {
 void Engine::touchUp() {
     std::lock_guard<std::mutex> lk(gizmoMu_);
     activeAxis_ = -1;
+    ringInit_ = false;
 }
 
 void Engine::setOption(int id, float value) {
@@ -316,11 +350,13 @@ void Engine::update(double dt) {
 
     int axis;
     float ddx, ddy;
+    Vec3 saxes[3];
     {
         std::lock_guard<std::mutex> lk(gizmoMu_);
         axis = activeAxis_;
         ddx = dragDx_; ddy = dragDy_;
         dragDx_ = dragDy_ = 0.f;
+        for (int i = 0; i < 3; ++i) saxes[i] = screenAxis_[i];
     }
     if (axis >= 0 && selectedId_ >= 0 && gizmoMode_ != GizmoMode::NONE) {
         std::lock_guard<std::mutex> lk(sceneMu_);
@@ -328,20 +364,48 @@ void Engine::update(double dt) {
             if (o.id != selectedId_) continue;
             float distCam = length(Vec3(o.px, o.py, o.pz) - camTarget_) + 1.0f;
             float moveSpeed = distCam * 0.15f;
-            float rotSpeed = 1.8f;
             float scaleSpeed = distCam * 0.12f;
-            if (gizmoMode_ == GizmoMode::MOVE) {
-                if (axis == 0) o.px += ddx * moveSpeed;
-                else if (axis == 1) o.py += ddy * moveSpeed;
-                else o.pz += ddx * moveSpeed;
+
+            // Движение пальца в NDC
+            Vec3 move(ddx, ddy, 0.f);
+
+            if (gizmoMode_ == GizmoMode::MOVE || gizmoMode_ == GizmoMode::SCALE) {
+                // Проекция движения пальца на экранное направление оси
+                Vec3 ax = saxes[axis];
+                float axLen = length(ax);
+                float proj = 0.f;
+                if (axLen > 1e-5f) {
+                    Vec3 n = ax * (1.f / axLen);
+                    proj = dot(move, n) * axLen; // в единицах NDC-длины оси
+                }
+                if (gizmoMode_ == GizmoMode::MOVE) {
+                    // знак: проекция уже учитывает направление оси на экране
+                    float delta = proj * moveSpeed;
+                    if (axis == 0) o.px += delta;
+                    else if (axis == 1) o.py += delta;
+                    else o.pz += delta;
+                } else {
+                    float delta = proj * scaleSpeed;
+                    if (axis == 0) o.sx = clampf(o.sx + delta, 0.1f, 10.f);
+                    else if (axis == 1) o.sy = clampf(o.sy + delta, 0.1f, 10.f);
+                    else o.sz = clampf(o.sz + delta, 0.1f, 10.f);
+                }
             } else if (gizmoMode_ == GizmoMode::ROTATE) {
-                if (axis == 0) o.rx += ddy * rotSpeed;
-                else if (axis == 1) o.ry += ddx * rotSpeed;
-                else o.rz += ddx * rotSpeed;
-            } else if (gizmoMode_ == GizmoMode::SCALE) {
-                if (axis == 0) o.sx = clampf(o.sx + ddx * scaleSpeed, 0.1f, 10.f);
-                else if (axis == 1) o.sy = clampf(o.sy + ddy * scaleSpeed, 0.1f, 10.f);
-                else o.sz = clampf(o.sz + ddx * scaleSpeed, 0.1f, 10.f);
+                // Вращение вокруг выбранной оси: угол = проекция на касательную
+                float rotSpeed = 1.8f;
+                // Используем перпендикуляр к экранному направлению оси
+                Vec3 ax = saxes[axis];
+                float axLen = length(ax);
+                float angle = 0.f;
+                if (axLen > 1e-5f) {
+                    Vec3 n = ax * (1.f / axLen);
+                    Vec3 tangent(-n.y, n.x, 0.f);
+                    angle = dot(move, tangent);
+                }
+                float delta = angle * rotSpeed;
+                if (axis == 0) o.rx += delta;
+                else if (axis == 1) o.ry += delta;
+                else o.rz += delta;
             }
             break;
         }
