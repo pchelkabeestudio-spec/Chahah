@@ -54,8 +54,6 @@ private:
     void update(double dt);
     void buildScene(SceneParams& sp);
     void recordStats(double cpuMs, double swapMs, int64_t ns);
-    void computeGizmoScreenAxes(const SceneObj& o, Vec3 screenAxis[3], float& scaleOut);
-    float projectAngleOnRing(float nx, float ny, const Vec3& origin, const Vec3& normal);
 
     std::atomic<ANativeWindow*> window_{nullptr};
     EGLDisplay dpy_ = EGL_NO_DISPLAY;
@@ -97,12 +95,12 @@ private:
     float touchLastNx_ = 0.f, touchLastNy_ = 0.f;
     float dragDx_ = 0.f, dragDy_ = 0.f;
 
-    // Для rotate: накопленный угол и старт
-    float lastRingAngle_ = 0.f;
+    // Для ROTATE: накопление угла на кольце
+    float ringCenterX_ = 0.f, ringCenterY_ = 0.f;
+    float prevAngle_ = 0.f, accumulated_ = 0.f;
     bool ringInit_ = false;
-    float startRingAngle_ = 0.f;
 
-    // Экранные направления осей (посчитаны при touchDown)
+    // Экранные направления осей (для проекции в MOVE/SCALE)
     Vec3 screenAxis_[3];
 
     int64_t lastRenderNs_ = 0;
