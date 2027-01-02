@@ -76,6 +76,13 @@ JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_touchMove(JNIEnv*, jobject
 JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_touchUp(JNIEnv*, jobject) {
     bd::engine().touchUp();
 }
+JNIEXPORT jfloatArray JNICALL Java_com_bluedrift_game_Native_getScene(JNIEnv* env, jobject) {
+    std::vector<float> arr;
+    bd::engine().getSceneArray(arr);
+    jfloatArray res = env->NewFloatArray((jsize)arr.size());
+    env->SetFloatArrayRegion(res, 0, (jsize)arr.size(), arr.data());
+    return res;
+}
 JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setOption(JNIEnv*, jobject, jint id, jfloat v) {
     bd::engine().setOption(id, v);
 }
