@@ -83,18 +83,11 @@ float distToSegment2D(float px, float py, float ax, float ay, float bx, float by
 
 }  // namespace
 
-// Глобальный колбэк в Kotlin (syncScene)
-static std::function<void(const float*, int)> gSyncScene;
-
-void setSceneSyncCallback(std::function<void(const float*, int)> cb) {
-    gSyncScene = std::move(cb);
-}
-
 Engine& engine() { static Engine e; return e; }
 
 void Engine::init(const std::string& filesDir) {
     logInit(filesDir.c_str());
-    logf("BlueDrift Engine (Unity-like gizmo v2) init");
+    logf("BlueDrift Engine (Unity-like gizmo) init");
 }
 
 void Engine::setWindow(ANativeWindow* w) {
@@ -190,6 +183,19 @@ void Engine::setGizmoMode(int mode) {
 
 void Engine::setSelected(int id) { selectedId_ = id; }
 
+void Engine::getSceneArray(std::vector<float>& out) {
+    std::lock_guard<std::mutex> lk(sceneMu_);
+    out.clear();
+    out.reserve(currentScene_.size() * 11);
+    for (const auto& o : currentScene_) {
+        out.push_back((float)o.id);
+        out.push_back(o.px); out.push_back(o.py); out.push_back(o.pz);
+        out.push_back(o.rx); out.push_back(o.ry); out.push_back(o.rz);
+        out.push_back(o.sx); out.push_back(o.sy); out.push_back(o.sz);
+        out.push_back(o.visible ? 1.f : 0.f);
+    }
+}
+
 bool Engine::touchDown(float nx, float ny) {
     std::lock_guard<std::mutex> lk(gizmoMu_);
     activeAxis_ = -1;
@@ -270,20 +276,6 @@ void Engine::touchMove(float nx, float ny) {
 void Engine::touchUp() {
     std::lock_guard<std::mutex> lk(gizmoMu_);
     activeAxis_ = -1;
-    // Отправляем обновлённую сцену в Kotlin
-    if (gSyncScene) {
-        std::lock_guard<std::mutex> lk2(sceneMu_);
-        std::vector<float> arr;
-        arr.reserve(currentScene_.size() * 11);
-        for (const auto& o : currentScene_) {
-            arr.push_back((float)o.id);
-            arr.push_back(o.px); arr.push_back(o.py); arr.push_back(o.pz);
-            arr.push_back(o.rx); arr.push_back(o.ry); arr.push_back(o.rz);
-            arr.push_back(o.sx); arr.push_back(o.sy); arr.push_back(o.sz);
-            arr.push_back(o.visible ? 1.f : 0.f);
-        }
-        gSyncScene(arr.data(), (int)arr.size());
-    }
 }
 
 void Engine::setOption(int id, float value) {
@@ -334,23 +326,19 @@ void Engine::update(double dt) {
         std::lock_guard<std::mutex> lk(sceneMu_);
         for (auto& o : currentScene_) {
             if (o.id != selectedId_) continue;
-            // Скорость пропорциональна расстоянию до камеры (как в Unity)
             float distCam = length(Vec3(o.px, o.py, o.pz) - camTarget_) + 1.0f;
             float moveSpeed = distCam * 0.15f;
             float rotSpeed = 1.8f;
             float scaleSpeed = distCam * 0.12f;
             if (gizmoMode_ == GizmoMode::MOVE) {
-                // БЕЗ ИНВЕРСИИ
                 if (axis == 0) o.px += ddx * moveSpeed;
                 else if (axis == 1) o.py += ddy * moveSpeed;
                 else o.pz += ddx * moveSpeed;
             } else if (gizmoMode_ == GizmoMode::ROTATE) {
-                // Как в Unity: по экранному направлению
                 if (axis == 0) o.rx += ddy * rotSpeed;
                 else if (axis == 1) o.ry += ddx * rotSpeed;
                 else o.rz += ddx * rotSpeed;
             } else if (gizmoMode_ == GizmoMode::SCALE) {
-                // Без инверсии
                 if (axis == 0) o.sx = clampf(o.sx + ddx * scaleSpeed, 0.1f, 10.f);
                 else if (axis == 1) o.sy = clampf(o.sy + ddy * scaleSpeed, 0.1f, 10.f);
                 else o.sz = clampf(o.sz + ddx * scaleSpeed, 0.1f, 10.f);
