@@ -38,6 +38,19 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
+    private val poller = object : Runnable {
+        override fun run() {
+            val sm = scene
+            if (sm != null) {
+                try {
+                    val arr = Native.getScene()
+                    sm.updateFromNative(arr)
+                } catch (_: Throwable) {}
+            }
+            if (resumed) ui.postDelayed(this, 150)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -136,6 +149,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         hideSystemUi()
         resumed = true
         renderHandler?.post { updateLoop() }
+        ui.post(poller)
     }
 
     override fun onPause() {
