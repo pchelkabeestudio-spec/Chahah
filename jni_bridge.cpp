@@ -67,8 +67,8 @@ JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_setEditorState(JNIEnv*, jo
     bd::engine().setSelected(selectedId);
     bd::engine().setGizmoMode(mode);
 }
-JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_touchDown(JNIEnv*, jobject, jfloat nx, jfloat ny) {
-    bd::engine().touchDown(nx, ny);
+JNIEXPORT jboolean JNICALL Java_com_bluedrift_game_Native_touchDown(JNIEnv*, jobject, jfloat nx, jfloat ny) {
+    return bd::engine().touchDown(nx, ny) ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_com_bluedrift_game_Native_touchMove(JNIEnv*, jobject, jfloat nx, jfloat ny) {
     bd::engine().touchMove(nx, ny);
